@@ -2048,3 +2048,21 @@ a.brief-row:hover {
   padding-right: 10px;
   color: var(--accent);
 }
+
+/* ---------- Media ---------- */
+.media-welcome {
+  max-width: 640px;
+}
+.media-welcome h2,
+.media-section h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.media-welcome ul {
+  padding-left: 20px;
+  line-height: 1.6;
+  margin: 12px 0 20px;
+}
+.media-section .muted {
+  color: var(--muted);
+}

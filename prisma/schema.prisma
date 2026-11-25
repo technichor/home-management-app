@@ -80,18 +80,20 @@ model Household {
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  contacts           Contact[]           @relation("HouseholdContacts")
-  importVersions     ImportVersion[]
-  lists              List[]
-  meals              Meal[]
-  mealPlanEntries    MealPlanEntry[]
-  mealPlanSettings   MealPlanSettings?
-  calendarItems      CalendarItem[]
-  calendarSettings   CalendarSettings?
-  maintenanceItems   MaintenanceItem[]
-  accountRecords     AccountRecord[]
-  documents          Document[]
-  documentDismissals DocumentDismissal[]
+  contacts              Contact[]              @relation("HouseholdContacts")
+  importVersions        ImportVersion[]
+  lists                 List[]
+  meals                 Meal[]
+  mealPlanEntries       MealPlanEntry[]
+  mealPlanSettings      MealPlanSettings?
+  calendarItems         CalendarItem[]
+  calendarSettings      CalendarSettings?
+  maintenanceItems      MaintenanceItem[]
+  accountRecords        AccountRecord[]
+  documents             Document[]
+  documentDismissals    DocumentDismissal[]
+  mediaOwnerships       MediaOwnership[]
+  mediaOwnershipImports MediaOwnershipImport[]
 
   syncsInitiated      Sync[]            @relation("SyncInitiator")
   syncsReceived       Sync[]            @relation("SyncCounterpart")
@@ -379,16 +381,20 @@ model User {
 
   // Can open /admin (see all users, start password resets, grant superuser). Separate from the
   // household OWNER/MEMBER role.
-  isSuperuser             Boolean              @default(false)
+  isSuperuser             Boolean                @default(false)
   // When they last logged in with a password, and when they were last seen using the app
   // (updated at most every few minutes; see lib/auth.ts).
   lastLoginAt             DateTime?
   lastSeenAt              DateTime?
-  adminActionsTaken       AdminAuditEntry[]    @relation("AuditActor")
-  adminActionsOnMe        AdminAuditEntry[]    @relation("AuditTarget")
-  conversationMemberships ConversationMember[] @relation("ChannelMemberships")
-  channelsCreated         Conversation[]       @relation("ChannelsCreated")
-  messagesSent            Message[]            @relation("MessagesSent")
+  adminActionsTaken       AdminAuditEntry[]      @relation("AuditActor")
+  adminActionsOnMe        AdminAuditEntry[]      @relation("AuditTarget")
+  conversationMemberships ConversationMember[]   @relation("ChannelMemberships")
+  channelsCreated         Conversation[]         @relation("ChannelsCreated")
+  messagesSent            Message[]              @relation("MessagesSent")
+  mediaSettings           MediaUserSettings?
+  mediaRankings           MediaRanking[]
+  mediaOwnershipChanges   MediaOwnership[]       @relation("MediaOwnershipChangedBy")
+  mediaOwnershipImports   MediaOwnershipImport[] @relation("MediaOwnershipImportedBy")
 
   @@index([householdId])
 }
@@ -821,4 +827,166 @@ model DocumentDismissal {
   createdAt   DateTime  @default(now())
 
   @@unique([householdId, typeKey, subjectKey])
+}
+
+// ---------- Media (docs/domains/media.md) ----------
+// A category of media. Each one is described in lib/media/types.ts (the registry); code reads the registry rather than
+// naming a type. MOVIE is the first; SERIES and ALBUM may follow.
+enum MediaType {
+  MOVIE
+}
+
+// Where a household owns an item. The registry says which values each type allows; DISC is physical, the rest digital.
+enum MediaPlatform {
+  DISC
+  MOVIES_ANYWHERE
+  FANDANGO_AT_HOME
+  APPLE_TV
+  GOOGLE_TV
+  PRIME_VIDEO
+  OTHER
+}
+
+// The best format owned: a disc format when DISC is among the platforms, else DIGITAL.
+enum MediaFormat {
+  UHD_BLURAY
+  BLURAY
+  DVD
+  DIGITAL
+}
+
+// A person's answer in triage. Only LOVE, LIKE and OKAY entries are ranked (have a position, are compared and re-sorted).
+enum MediaTier {
+  LOVE
+  LIKE
+  OKAY
+  SKIP
+  UNSORTED
+}
+
+enum MediaOwnershipStatus {
+  OWNED
+  NOT_OWNED
+}
+
+enum MediaChangeSource {
+  MANUAL
+  IMPORT
+}
+
+// The catalog: one shared table for every household, with nothing personal in it. Superusers curate it (seeded from
+// TMDB, critic scores from OMDb); a row anyone has ranked, listed or owned is retired (retiredAt), never deleted.
+model MediaItem {
+  id               String    @id @default(cuid())
+  type             MediaType
+  tmdbId           Int?
+  imdbId           String?
+  title            String
+  year             Int?
+  posterPath       String?
+  // Order in the source's popularity list (1 = most voted); new items without one go last.
+  catalogRank      Int?
+  retiredAt        DateTime?
+  // Movie and TV fields; a future type adds its own nullable columns.
+  runtimeMin       Int?
+  genres           String[]
+  tmdbVoteCount    Int?
+  tmdbVoteAverage  Float?
+  rtCriticScore    Int?
+  metascore        Int?
+  imdbRating       Float?
+  // When OMDb was last asked (even if it had nothing), so the backfill resumes where it stopped.
+  ratingsFetchedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  rankingEntries MediaRankingEntry[]
+  ownerships     MediaOwnership[]
+
+  @@unique([type, tmdbId])
+  @@index([type, catalogRank])
+  @@index([imdbId])
+}
+
+// A person's choice to use Media. Null enabledAt (or no row) = off, the default; turning it off keeps their data.
+model MediaUserSettings {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabledAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// One person's ranking of one media type. Private: never shared or merged. Created on their first triage answer.
+model MediaRanking {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaType MediaType
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  entries   MediaRankingEntry[]
+
+  @@unique([userId, mediaType])
+}
+
+// An item in a person's ranking (its type matches the ranking's, enforced in the app). position, rating and
+// comparisonCount work as in Lists and To-do (lib/elo.ts, Model B); only LOVE / LIKE / OKAY entries have a position.
+model MediaRankingEntry {
+  id              String       @id @default(cuid())
+  rankingId       String
+  ranking         MediaRanking @relation(fields: [rankingId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            MediaItem    @relation(fields: [itemId], references: [id])
+  position        Int?
+  rating          Float        @default(1500)
+  comparisonCount Int          @default(0)
+  tier            MediaTier    @default(UNSORTED)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([rankingId, itemId])
+  @@index([rankingId, position])
+  @@index([itemId])
+}
+
+// Whether a household owns an item, and where. No row = not owned. Set by hand or by CSV import (source).
+model MediaOwnership {
+  id              String               @id @default(cuid())
+  householdId     String
+  household       Household            @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            MediaItem            @relation(fields: [itemId], references: [id])
+  status          MediaOwnershipStatus
+  ownedOn         MediaPlatform[]
+  bestFormat      MediaFormat?
+  source          MediaChangeSource
+  updatedByUserId String?
+  updatedBy       User?                @relation("MediaOwnershipChangedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@unique([householdId, itemId])
+  @@index([itemId])
+}
+
+// The history of ownership imports, with what each one changed.
+model MediaOwnershipImport {
+  id                String    @id @default(cuid())
+  householdId       String
+  household         Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  mediaType         MediaType
+  byUserId          String?
+  byUser            User?     @relation("MediaOwnershipImportedBy", fields: [byUserId], references: [id], onDelete: SetNull)
+  fileName          String
+  ownedCount        Int
+  changedCount      Int
+  notOwnedCount     Int
+  unchangedCount    Int
+  notInCatalogCount Int
+  invalidCount      Int
+  createdAt         DateTime  @default(now())
+
+  @@index([householdId, mediaType, createdAt])
 }

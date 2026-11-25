@@ -34,7 +34,7 @@ vi.mock("@/app/(app)/lists/archived/ArchivedListsClient", () => ({
 vi.mock("@/app/(app)/lists/[id]/ListDetailClient", () => ({
   default: (p: any) => ((seen.detail = p), <div>detail client</div>),
 }));
-vi.mock("@/app/(app)/lists/[id]/compare/CompareClient", () => ({
+vi.mock("@/components/CompareClient", () => ({
   default: (p: any) => ((seen.compare = p), <div>compare client</div>),
 }));
 

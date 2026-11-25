@@ -12,7 +12,7 @@ vi.mock("@/lib/householdMembers", () => ({ memberOptionsOf: vi.fn() }));
 vi.mock("@/components/LocalToday", () => ({ default: () => <i data-testid="local-today" /> }));
 const seen: Record<string, any> = {};
 vi.mock("@/app/(app)/todo/TodoClient", () => ({ default: (p: any) => ((seen.client = p), <div>todo client</div>) }));
-vi.mock("@/app/(app)/lists/[id]/compare/CompareClient", () => ({ default: (p: any) => ((seen.compare = p), <div>compare</div>) }));
+vi.mock("@/components/CompareClient", () => ({ default: (p: any) => ((seen.compare = p), <div>compare</div>) }));
 vi.mock("@/app/(app)/todo/actions", () => ({ recordTodoComparisonAction: vi.fn() }));
 
 const clock = vi.hoisted(() => ({ today: null as string | null }));
@@ -50,7 +50,7 @@ describe("TodoPage", () => {
     expect(vi.mocked(syncMaintenanceTodos).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(loadTodo).mock.invocationCallOrder[0]);
     expect(loadTodo).toHaveBeenCalledWith("h1");
     expect(memberOptionsOf).toHaveBeenCalledWith("h1");
-    expect(seen.client).toMatchObject({ open: [todo()], done: [todo({ id: "d1", done: true })], members, myContactId: "c-me", today: "2026-10-07" });
+    expect(seen.client).toMatchObject({ open: [todo()], done: [todo({ id: "d1", done: true })], members, myContactId: "c-me", today: "2026-10-07", exportHref: "/lists/t1/export" });
     expect(screen.getByTestId("local-today")).toBeInTheDocument();
   });
 

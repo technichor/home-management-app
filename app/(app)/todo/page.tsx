@@ -13,12 +13,12 @@ export default async function TodoPage() {
   const today = await pageTodayOrUtc();
   // Maintenance services that have come due join the list first.
   await syncMaintenanceTodos(me.householdId, today);
-  const [{ open, done }, members] = await Promise.all([loadTodo(me.householdId), memberOptionsOf(me.householdId)]);
+  const [{ listId, open, done }, members] = await Promise.all([loadTodo(me.householdId), memberOptionsOf(me.householdId)]);
 
   return (
     <>
       <LocalToday today={today} />
-      <TodoClient open={open} done={done} members={members} myContactId={me.contactId ?? null} today={today} />
+      <TodoClient exportHref={`/lists/${listId}/export`} open={open} done={done} members={members} myContactId={me.contactId ?? null} today={today} />
     </>
   );
 }

@@ -1,0 +1,14 @@
+import { notFound } from "next/navigation";
+import MediaNav from "@/components/MediaNav";
+import { enabledMediaTypes, mediaTypeBySlug } from "@/lib/media/types";
+
+export default async function MediaTypeLayout({ children, params }: { children: React.ReactNode; params: Promise<{ type: string }> }) {
+  const { type } = await params;
+  if (!mediaTypeBySlug(type)) notFound();
+  return (
+    <>
+      <MediaNav slug={type} categories={enabledMediaTypes().map((t) => ({ slug: t.slug, label: t.label }))} />
+      {children}
+    </>
+  );
+}

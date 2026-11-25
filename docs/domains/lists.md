@@ -30,7 +30,7 @@ Core in-app interactions:
 - Archive a list, and view/unarchive previously archived lists
 - Delete a list or an individual item
 
-**CSV import is also in v1**, specifically as a fast way to bulk-populate a large list rather than quick-adding dozens of items one at a time — see the dedicated section below for how it differs from Contacts' CSV model. A CSV export of a list (for backup or sharing outside the app) remains a nice-to-have, not required for v1.
+**CSV import is also in v1**, specifically as a fast way to bulk-populate a large list rather than quick-adding dozens of items one at a time — see the dedicated section below for how it differs from Contacts' CSV model. A CSV export of a list (for backup or sharing outside the app) was a nice-to-have here; the Media module made it required, and it is built (2026-11-25): every kind of list downloads as `text, quantity, notes, url, checked, position` from `/lists/[id]/export`.
 
 ## List record — fields
 

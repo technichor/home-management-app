@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Checkbox, Input, Modal, Segmented, Select, Tag, Empty, App } from "antd";
-import { DeleteOutlined, EditOutlined, HolderOutlined, ShareAltOutlined, SwapOutlined, UploadOutlined } from "@ant-design/icons";
+import { DeleteOutlined, DownloadOutlined, EditOutlined, HolderOutlined, ShareAltOutlined, SwapOutlined, UploadOutlined } from "@ant-design/icons";
 import Link from "next/link";
 import {
   DndContext,
@@ -279,6 +279,9 @@ export default function ListDetailClient({
             Share
           </Button>
         )}
+        <Button size="small" icon={<DownloadOutlined />} href={`/lists/${listId}/export`}>
+          Export CSV
+        </Button>
       </div>
       {canEdit && (
       <>

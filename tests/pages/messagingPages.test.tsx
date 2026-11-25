@@ -18,6 +18,8 @@ vi.mock("@/app/invite/[token]/InviteResponse", () => ({
 }));
 vi.mock("@/components/ChangeEmailForm", () => ({ default: ({ currentEmail }: any) => <div>change email form for {currentEmail}</div> }));
 vi.mock("@/components/ChangePasswordForm", () => ({ default: () => <div>change password form</div> }));
+vi.mock("@/components/MediaOptInCard", () => ({ default: (p: any) => ((seen.media = p), <div>media card</div>) }));
+vi.mock("@/lib/media/access", () => ({ mediaEnabledFor: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/googleCalendar", () => ({ googleAccountView: vi.fn(async () => ({ configured: false })) }));
 vi.mock("@/components/GoogleAccountCard", () => ({
   default: (p: any) => ((seen.google = p), <div>google card</div>),
@@ -163,6 +165,16 @@ describe("AccountPage", () => {
     vi.mocked(prisma.contact.findMany).mockResolvedValue([]);
     render(await AccountPage({ searchParams: Promise.resolve({ google: "connected" }) }));
     expect(seen.google).toEqual({ view: { configured: false }, outcome: "connected" });
+  });
+
+  it("passes whether the member has Media on, and the categories it offers", async () => {
+    const { mediaEnabledFor } = await import("@/lib/media/access");
+    vi.mocked(mediaEnabledFor).mockResolvedValueOnce(true);
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.contact.findMany).mockResolvedValue([]);
+    render(await AccountPage({ searchParams: Promise.resolve({}) }));
+    expect(mediaEnabledFor).toHaveBeenCalledWith("u1");
+    expect(seen.media).toEqual({ enabled: true, categories: ["Movies"] });
   });
 
   it("passes no outcome when the page wasn't reached from Google", async () => {

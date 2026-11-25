@@ -39,6 +39,20 @@ const setup = (items = base, variant: "page" | "panel" = "page") =>
     </App>
   );
 
+describe("export", () => {
+  it("the page offers the list as a CSV download when given where it downloads from", () => {
+    const { unmount } = setup();
+    expect(screen.queryByRole("link", { name: "Export CSV" })).toBeNull();
+    unmount();
+    render(
+      <App>
+        <ShoppingList items={base} variant="page" exportHref="/lists/g1/export" />
+      </App>
+    );
+    expect(screen.getByRole("link", { name: "Export CSV" })).toHaveAttribute("href", "/lists/g1/export");
+  });
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(toggleItemAction).mockResolvedValue(undefined);

@@ -248,6 +248,6 @@ describe("ShoppingPage", () => {
     vi.mocked(loadShopping).mockResolvedValue({ listId: "g1", items } as any);
     render(await ShoppingPage());
     expect(loadShopping).toHaveBeenCalledWith("h1");
-    expect(seen.shopping).toEqual({ items, variant: "page" });
+    expect(seen.shopping).toEqual({ items, variant: "page", exportHref: "/lists/g1/export" });
   });
 });
