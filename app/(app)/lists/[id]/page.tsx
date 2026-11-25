@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Breadcrumb } from "antd";
 import { prisma } from "@/lib/db";
 import ListDetailClient from "./ListDetailClient";
+import MediaListClient from "./MediaListClient";
+import { mediaListRows } from "@/lib/media/lists";
 import { pageMember } from "@/lib/auth";
 import { appUrl } from "@/lib/email";
 import { candidatesFor } from "@/lib/channels";
@@ -36,7 +38,8 @@ export default async function ListDetailPage({
   const inHousehold = list.householdId === viewer.householdId;
 
   // Items can be assigned to people in the list's own household's directory, by its own household.
-  const contacts = inHousehold
+  // (A media list's items aren't assigned to anyone.)
+  const contacts = inHousehold && list.kind !== "MEDIA"
     ? await prisma.contact.findMany({
         where: { ...contactsOf(viewer.householdId), deletedAt: null },
         select: { id: true, firstName: true, lastName: true },
@@ -62,10 +65,41 @@ export default async function ListDetailPage({
         }
       : null;
 
-  return (
-    <div>
+  const visibility = visibilityOf({ sharedWithHousehold: list.sharedWithHousehold, publicToken: list.publicToken, shareCount: list.shares.length });
+  const ownerName = list.ownerUserId !== viewer.id && list.owner ? `${list.owner.firstName} ${list.owner.lastName}` : null;
+  const heading = (
+    <>
       <Breadcrumb style={{ marginBottom: 16 }} items={[{ title: <Link href="/lists">Lists</Link> }, { title: list.name }]} />
       <h3 style={{ marginTop: 0, marginBottom: 4, fontSize: 20, fontWeight: 600 }}>{list.name}</h3>
+    </>
+  );
+
+  // A media list shows its catalog items in its order (lib/media/lists.ts); everything else about it is a list's.
+  if (list.kind === "MEDIA" && list.mediaType) {
+    return (
+      <div>
+        {heading}
+        <MediaListClient
+          listId={list.id}
+          listName={list.name}
+          type={list.mediaType}
+          order={list.mediaOrder ?? "LIST"}
+          sortMode={list.sortMode}
+          canEdit={canEditList(access)}
+          isOwner={access === "manage"}
+          ownerFirstName={list.owner?.firstName ?? null}
+          visibility={visibility}
+          ownerName={ownerName}
+          sharing={sharing}
+          rows={await mediaListRows(list, viewer.householdId)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {heading}
       <ListDetailClient
         listId={list.id}
         listName={list.name}
@@ -73,8 +107,8 @@ export default async function ListDetailPage({
         sortMode={list.sortMode}
         openImport={importParam === "1"}
         canEdit={canEditList(access)}
-        visibility={visibilityOf({ sharedWithHousehold: list.sharedWithHousehold, publicToken: list.publicToken, shareCount: list.shares.length })}
-        ownerName={list.ownerUserId !== viewer.id && list.owner ? `${list.owner.firstName} ${list.owner.lastName}` : null}
+        visibility={visibility}
+        ownerName={ownerName}
         sharing={sharing}
         items={list.items.map((i) => ({
           id: i.id,

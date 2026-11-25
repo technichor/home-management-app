@@ -94,6 +94,16 @@ async function requireStandardList(listId: string, need: ListAccess = "edit") {
   return requireList(listId, need, true);
 }
 
+/** Media lists hold only catalog items (added from Media), so nothing typed or imported as text goes on them. */
+function refuseMediaText(list: { kind: string }) {
+  if (list.kind === "MEDIA") throw new Error("A media list holds only items from the catalog. Add them from Media.");
+}
+
+/** A media list that follows its owner's ranking has no order of its own to drag or rank. */
+function refuseRankingOrder(list: { kind: string; mediaOrder?: string | null }) {
+  if (list.kind === "MEDIA" && list.mediaOrder === "RANKING") throw new Error("This list follows your ranking. Switch it to its own order first.");
+}
+
 async function requireItem(itemId: string) {
   const item = await prisma.listItem.findUnique({ where: { id: itemId } });
   if (!item) throw new Error("Item not found");
@@ -113,6 +123,7 @@ function cleanUrl(url: string | null | undefined): string | null {
 /** Add items (one per text). `url` is a link for the item, when adding just one (a gift idea and its shop page). */
 export async function addItemsAction(listId: string, texts: string[], category?: GroceryCategory, url?: string | null) {
   const list = await requireList(listId);
+  refuseMediaText(list);
   // Items of a grocery list always have a section (Other by default); items of an ordinary list never do.
   if (list.kind === "GROCERY") {
     if (category !== undefined && !isGroceryCategory(category)) throw new Error("Invalid section");
@@ -134,6 +145,7 @@ export async function addItemsAction(listId: string, texts: string[], category?:
 
 export async function toggleItemAction(itemId: string, checked: boolean) {
   const item = await requireItem(itemId);
+  if (item.listKind === "MEDIA") throw new Error("Items on a media list aren't checked off");
   await prisma.listItem.update({
     where: { id: itemId },
     data: { checked, checkedAt: checked ? new Date() : null },
@@ -146,6 +158,7 @@ export async function updateItemAction(
   data: { text?: string; quantity?: string | null; notes?: string | null; url?: string | null; assignedToContactId?: string | null }
 ) {
   const item = await requireItem(itemId);
+  refuseMediaText({ kind: item.listKind });
   if (data.text !== undefined && !data.text.trim()) throw new Error("Item text is required");
   if (data.assignedToContactId !== undefined && item.listKind === "GROCERY") {
     throw new Error("Items on the shopping list can't be assigned");
@@ -179,6 +192,7 @@ export async function deleteItemAction(itemId: string) {
 
 export async function reorderItemsAction(listId: string, orderedIds: string[]) {
   const list = await requireStandardList(listId);
+  refuseRankingOrder(list);
   if (list.sortMode !== "MANUAL") {
     throw new Error("This list is ranked by pairwise comparison. Switch it to manual sorting to drag items.");
   }
@@ -198,7 +212,7 @@ export async function reorderItemsAction(listId: string, orderedIds: string[]) {
 }
 
 export async function importItemsAction(listId: string, csvText: string) {
-  await requireStandardList(listId);
+  refuseMediaText(await requireStandardList(listId));
   const { items, errors } = parseListItemsCSV(csvText);
   if (errors.length > 0) return { added: 0, errors };
 
@@ -222,6 +236,7 @@ export async function recordComparisonAction(
 ) {
   const list = await requireStandardList(listId);
   return attempt(async () => {
+    if (list.kind === "MEDIA" && list.mediaOrder === "RANKING") throw new UserError("This list follows your ranking. Switch it to its own order to rank it here.");
     if (list.sortMode !== "PAIRWISE") {
       throw new UserError("This list is sorted manually. Switch it to pairwise ranking to compare items.");
     }
@@ -263,6 +278,7 @@ export async function recordComparisonAction(
 
 export async function setSortModeAction(listId: string, mode: ListSortMode) {
   const list = await requireStandardList(listId);
+  refuseRankingOrder(list);
   if (mode !== "MANUAL" && mode !== "PAIRWISE") throw new Error("Invalid sort mode");
   if (list.sortMode === mode) return;
 

@@ -54,3 +54,11 @@ describe("importItemsAction", () => {
     expect(prisma.listItem.createMany).not.toHaveBeenCalled();
   });
 });
+
+describe("a media list", () => {
+  it("takes no text import (it has its own, by tmdb_id)", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue({ id: "l1", householdId: "h1", kind: "MEDIA", ownerUserId: "u1", sharedWithHousehold: true, shares: [] } as any);
+    await expect(importItemsAction("l1", "text\nHeat")).rejects.toThrow("A media list holds only items from the catalog");
+    expect(prisma.listItem.createMany).not.toHaveBeenCalled();
+  });
+});

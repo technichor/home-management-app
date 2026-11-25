@@ -1,3 +1,4 @@
+import type { MediaType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { accessTo, visibilityOf, visibleListsWhere, type ListAccess, type ListViewer, type ListVisibility } from "@/lib/listAccess";
 
@@ -6,7 +7,9 @@ export type ListRow = {
   id: string;
   name: string;
   tags: string[];
-  kind: "STANDARD" | "GIFT";
+  kind: "STANDARD" | "GIFT" | "MEDIA";
+  /** A media list's category. */
+  mediaType: MediaType | null;
   totalItems: number;
   checkedItems: number;
   access: ListAccess;
@@ -16,7 +19,7 @@ export type ListRow = {
   archivedAt: string | null;
 };
 
-/** The ordinary and Gift lists the viewer can see (lib/listAccess.ts), archived or not. */
+/** The ordinary, Gift and media lists the viewer can see (lib/listAccess.ts), archived or not. */
 export async function listRowsFor(viewer: ListViewer, archived: boolean): Promise<ListRow[]> {
   const lists = await prisma.list.findMany({
     where: { ...visibleListsWhere(viewer), archivedAt: archived ? { not: null } : null },
@@ -35,7 +38,8 @@ export async function listRowsFor(viewer: ListViewer, archived: boolean): Promis
       id: l.id,
       name: l.name,
       tags: l.tags,
-      kind: l.kind === "GIFT" ? "GIFT" : "STANDARD",
+      kind: l.kind === "GIFT" || l.kind === "MEDIA" ? l.kind : "STANDARD",
+      mediaType: l.mediaType,
       totalItems: l.items.length,
       checkedItems: l.items.filter((i) => i.checked).length,
       access,

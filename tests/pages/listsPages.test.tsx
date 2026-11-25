@@ -34,6 +34,10 @@ vi.mock("@/app/(app)/lists/archived/ArchivedListsClient", () => ({
 vi.mock("@/app/(app)/lists/[id]/ListDetailClient", () => ({
   default: (p: any) => ((seen.detail = p), <div>detail client</div>),
 }));
+vi.mock("@/app/(app)/lists/[id]/MediaListClient", () => ({
+  default: (p: any) => ((seen.mediaList = p), <div>media list client</div>),
+}));
+vi.mock("@/lib/media/lists", () => ({ mediaListRows: vi.fn(async () => [{ listItemId: "i1" }]) }));
 vi.mock("@/components/CompareClient", () => ({
   default: (p: any) => ((seen.compare = p), <div>compare client</div>),
 }));
@@ -65,6 +69,8 @@ const dbList = (over: object = {}) => ({
   tags: ["a"],
   sortMode: "MANUAL",
   kind: "STANDARD",
+  mediaType: null,
+  mediaOrder: null,
   archivedAt: null,
   ownerUserId: "u1",
   sharedWithHousehold: true,
@@ -91,7 +97,7 @@ describe("ListsPage", () => {
     render(await ListsPage());
     const where = vi.mocked(prisma.list.findMany).mock.calls[0][0]!.where;
     expect(where).toEqual({
-      kind: { in: ["STANDARD", "GIFT"] },
+      kind: { in: ["STANDARD", "GIFT", "MEDIA"] },
       OR: [
         { ownerUserId: "u1" },
         { householdId: "h1", ownerUserId: null },
@@ -101,8 +107,8 @@ describe("ListsPage", () => {
       archivedAt: null,
     });
     expect(seen.lists.lists).toEqual([
-      { id: "l1", name: "Groceries", tags: ["a"], kind: "STANDARD", totalItems: 2, checkedItems: 1, access: "manage", visibility: "HOUSEHOLD", sharedBy: null, archivedAt: null },
-      { id: "l2", name: "Groceries", tags: ["a"], kind: "GIFT", totalItems: 0, checkedItems: 0, access: "manage", visibility: "PUBLIC", sharedBy: null, archivedAt: null },
+      { id: "l1", name: "Groceries", tags: ["a"], kind: "STANDARD", mediaType: null, totalItems: 2, checkedItems: 1, access: "manage", visibility: "HOUSEHOLD", sharedBy: null, archivedAt: null },
+      { id: "l2", name: "Groceries", tags: ["a"], kind: "GIFT", mediaType: null, totalItems: 0, checkedItems: 0, access: "manage", visibility: "PUBLIC", sharedBy: null, archivedAt: null },
     ]);
   });
 
@@ -131,10 +137,44 @@ describe("ArchivedListsPage", () => {
     ] as any);
     render(await ArchivedListsPage());
     const args = vi.mocked(prisma.list.findMany).mock.calls[0][0]!;
-    expect(args.where).toMatchObject({ archivedAt: { not: null }, kind: { in: ["STANDARD", "GIFT"] } });
+    expect(args.where).toMatchObject({ archivedAt: { not: null }, kind: { in: ["STANDARD", "GIFT", "MEDIA"] } });
     expect(args.orderBy).toEqual({ archivedAt: "desc" });
     expect(seen.archived.lists[1]).toMatchObject({ id: "l2", totalItems: 2, checkedItems: 1, access: "manage" });
     expect(seen.archived.lists[0]).toMatchObject({ id: "l1", totalItems: 0, archivedAt: new Date("2026-03-04T12:00:00Z").toLocaleDateString() });
+  });
+});
+
+describe("ListDetailPage, for a media list", () => {
+  it("shows its catalog items with the media list's own screen, the viewer's household's ownership, and no contacts", async () => {
+    const { mediaListRows } = await import("@/lib/media/lists");
+    vi.mocked(candidatesFor).mockResolvedValue([]);
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(dbList({ kind: "MEDIA", mediaType: "MOVIE", mediaOrder: "RANKING", sharedWithHousehold: false }) as any);
+    render(await ListDetailPage({ params: idParams, searchParams: Promise.resolve({}) }));
+    expect(screen.getByText("media list client")).toBeInTheDocument();
+    expect(prisma.contact.findMany).not.toHaveBeenCalled();
+    expect(mediaListRows).toHaveBeenCalledWith(expect.objectContaining({ id: "l1", mediaOrder: "RANKING" }), "h1");
+    expect(seen.mediaList).toMatchObject({
+      listId: "l1",
+      listName: "Groceries",
+      type: "MOVIE",
+      order: "RANKING",
+      sortMode: "MANUAL",
+      canEdit: true,
+      isOwner: true,
+      ownerFirstName: "Casey",
+      visibility: "PERSONAL",
+      ownerName: null,
+      rows: [{ listItemId: "i1" }],
+    });
+    expect(seen.mediaList.sharing).toMatchObject({ sharedWithHousehold: false });
+  });
+
+  it("someone it's shared with sees it read only; a list with no order of its own yet, or no owner, still shows", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(
+      dbList({ kind: "MEDIA", mediaType: "MOVIE", mediaOrder: null, householdId: "h2", ownerUserId: "u9", owner: null, shares: [{ userId: "u1", canEdit: false, user: { firstName: "x", lastName: "y", household: null } }] }) as any,
+    );
+    render(await ListDetailPage({ params: idParams, searchParams: Promise.resolve({}) }));
+    expect(seen.mediaList).toMatchObject({ order: "LIST", canEdit: false, isOwner: false, ownerFirstName: null, sharing: null });
   });
 });
 

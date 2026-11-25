@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Drawer, Skeleton } from "antd";
 import type { MediaTier, MediaType } from "@prisma/client";
 import MediaPoster from "@/components/MediaPoster";
 import MediaOwnershipControl from "@/components/MediaOwnershipControl";
+import MediaAddToList from "@/components/MediaAddToList";
 import { runtimeLabel, type MediaCard } from "@/lib/media/items";
 import type { OwnershipView } from "@/lib/media/ownership";
 import { TIER_LABELS } from "@/lib/media/ranking";
@@ -15,6 +17,7 @@ type Details = {
   tier: MediaTier | null;
   rank: number | null;
   lastChange: { status: string; source: string; updatedAt: string; updatedBy: string | null } | null;
+  lists: { id: string; name: string }[];
 };
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -68,7 +71,7 @@ function DrawerBody({
   useEffect(() => {
     let live = true;
     itemDetailsAction(slug, item.id).then((r) => {
-      if (live && r.ok) setDetails({ tier: r.tier, rank: r.rank, lastChange: r.lastChange });
+      if (live && r.ok) setDetails({ tier: r.tier, rank: r.rank, lastChange: r.lastChange, lists: r.lists });
     });
     return () => {
       live = false;
@@ -143,6 +146,19 @@ function DrawerBody({
               {details.lastChange.source === "IMPORT" ? " in an import" : ""} on {when(details.lastChange.updatedAt)}
             </div>
           )}
+        </dd>
+        <dt>Lists</dt>
+        <dd>
+          {details && details.lists.length > 0 && (
+            <div className="media-detail-lists">
+              {details.lists.map((l) => (
+                <Link key={l.id} href={`/lists/${l.id}`}>
+                  {l.name}
+                </Link>
+              ))}
+            </div>
+          )}
+          <MediaAddToList slug={slug} itemId={item.id} title={item.title} label />
         </dd>
       </dl>
       {item.tmdbId !== null && (

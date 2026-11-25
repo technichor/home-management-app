@@ -12,7 +12,7 @@ import type { ListKind, Prisma } from "@prisma/client";
 export type ListAccess = "manage" | "edit" | "view";
 
 /** The kinds of list that have an owner and can be shared (the shopping and to-do lists can't). */
-export const SHAREABLE_KINDS: readonly ListKind[] = ["STANDARD", "GIFT"];
+export const SHAREABLE_KINDS: readonly ListKind[] = ["STANDARD", "GIFT", "MEDIA"];
 export const isShareable = (kind: ListKind) => SHAREABLE_KINDS.includes(kind);
 
 export type ListViewer = { id: string; householdId: string; role: string };

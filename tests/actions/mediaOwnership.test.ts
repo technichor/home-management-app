@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/media/access", () => ({ requireMediaMember: vi.fn() }));
-vi.mock("@/lib/db", () => ({ prisma: { mediaRankingEntry: { findFirst: vi.fn(), count: vi.fn() } } }));
+vi.mock("@/lib/db", () => ({ prisma: { mediaRankingEntry: { findFirst: vi.fn(), count: vi.fn() }, list: { findMany: vi.fn(async () => []) } } }));
 vi.mock("@/lib/media/ownership", () => ({ setOwnership: vi.fn(), householdOwnership: vi.fn(), lastOwnershipChange: vi.fn() }));
 vi.mock("@/lib/media/ownershipImport", () => ({ planOwnershipImport: vi.fn(), applyOwnershipImport: vi.fn() }));
 
@@ -56,7 +56,9 @@ describe("media ownership actions", () => {
       vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValue({ tier: "LIKE", position: 7, rankingId: "r1" } as any);
       vi.mocked(prisma.mediaRankingEntry.count).mockResolvedValue(4);
       vi.mocked(lastOwnershipChange).mockResolvedValue({ status: "OWNED" } as any);
-      expect(await itemDetailsAction("movies", "m1")).toEqual({ ok: true, tier: "LIKE", rank: 5, lastChange: { status: "OWNED" } });
+      vi.mocked(prisma.list.findMany).mockResolvedValueOnce([{ id: "l1", name: "Movie night" }] as any);
+      expect(await itemDetailsAction("movies", "m1")).toEqual({ ok: true, tier: "LIKE", rank: 5, lastChange: { status: "OWNED" }, lists: [{ id: "l1", name: "Movie night" }] });
+      expect(vi.mocked(prisma.list.findMany).mock.calls[0][0]!.where).toMatchObject({ kind: "MEDIA", archivedAt: null, items: { some: { mediaItemId: "m1" } } });
       expect(prisma.mediaRankingEntry.findFirst).toHaveBeenCalledWith({ where: { itemId: "m1", ranking: { userId: "u1", mediaType: "MOVIE" } }, select: { tier: true, position: true, rankingId: true } });
       expect(prisma.mediaRankingEntry.count).toHaveBeenCalledWith({ where: { rankingId: "r1", tier: { in: ["LOVE", "LIKE", "OKAY"] }, position: { lt: 7 } } });
       expect(lastOwnershipChange).toHaveBeenCalledWith("h1", "m1");
@@ -68,7 +70,7 @@ describe("media ownership actions", () => {
       expect(await itemDetailsAction("movies", "m1")).toMatchObject({ tier: "UNSORTED", rank: null });
       vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValueOnce(null);
       vi.mocked(lastOwnershipChange).mockResolvedValueOnce(null);
-      expect(await itemDetailsAction("movies", "m1")).toEqual({ ok: true, tier: null, rank: null, lastChange: null });
+      expect(await itemDetailsAction("movies", "m1")).toEqual({ ok: true, tier: null, rank: null, lastChange: null, lists: [] });
       expect(prisma.mediaRankingEntry.count).not.toHaveBeenCalled();
     });
   });

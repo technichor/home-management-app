@@ -93,3 +93,11 @@ describe("mode guards", () => {
     expect(prisma.listItem.update).not.toHaveBeenCalled();
   });
 });
+
+describe("a media list following its owner's ranking", () => {
+  it("has no sort mode of its own to change", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue({ id: "l1", householdId: "h1", sortMode: "MANUAL", kind: "MEDIA", mediaOrder: "RANKING", ownerUserId: "u1", sharedWithHousehold: true, shares: [] } as any);
+    await expect(setSortModeAction("l1", "PAIRWISE")).rejects.toThrow("This list follows your ranking. Switch it to its own order first.");
+    expect(prisma.list.update).not.toHaveBeenCalled();
+  });
+});

@@ -68,7 +68,7 @@ describe("helpers", () => {
 
   it("asks the database for exactly the lists accessTo would allow", () => {
     expect(visibleListsWhere(me)).toEqual({
-      kind: { in: ["STANDARD", "GIFT"] },
+      kind: { in: ["STANDARD", "GIFT", "MEDIA"] },
       OR: [
         { ownerUserId: "u1" },
         { householdId: "h1", ownerUserId: null },

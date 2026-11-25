@@ -203,6 +203,20 @@ describe("ListsClient: kinds and sharing", () => {
     expect(screen.getByLabelText("Gift ideas")).toBeInTheDocument();
   });
 
+  it("marks media lists with their category's icon, and counts their items instead of check-offs", () => {
+    render(
+      <ListsClient
+        lists={[
+          row({ id: "m", name: "Movie night", kind: "MEDIA", mediaType: "MOVIE", tags: [], totalItems: 7, checkedItems: 0 }),
+          row({ id: "n", name: "Odd", kind: "MEDIA", mediaType: null, tags: [], totalItems: 0, checkedItems: 0 }),
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("Movies list")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.queryByText("0 / 7")).toBeNull();
+  });
+
   it("puts lists shared with the member under Shared with me, with who shared them, and lets them remove one", async () => {
     vi.mocked(leaveSharedListAction).mockResolvedValue({ ok: true });
     render(
