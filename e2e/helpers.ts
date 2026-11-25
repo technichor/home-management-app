@@ -299,3 +299,19 @@ export async function turnOnMedia(page: Page) {
   await page.getByRole("button", { name: "Turn on Media" }).click();
   await expect(page).toHaveURL(/\/media\/welcome$/);
 }
+
+/** Give someone a ranking of catalog movies (by TMDB id, best first), as if they had triaged them all as Love it. */
+export async function seedRanking(email: string, tmdbIds: number[]) {
+  const prisma = new PrismaClient();
+  try {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    const ranking = await prisma.mediaRanking.upsert({ where: { userId_mediaType: { userId: user.id, mediaType: "MOVIE" } }, create: { userId: user.id, mediaType: "MOVIE" }, update: {} });
+    for (const [i, tmdbId] of tmdbIds.entries()) {
+      const item = await prisma.mediaItem.findUniqueOrThrow({ where: { type_tmdbId: { type: "MOVIE", tmdbId } } });
+      const data = { tier: "LOVE" as const, position: i, rating: 1500 + 24 * (tmdbIds.length - 1 - i) };
+      await prisma.mediaRankingEntry.upsert({ where: { rankingId_itemId: { rankingId: ranking.id, itemId: item.id } }, create: { rankingId: ranking.id, itemId: item.id, ...data }, update: data });
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}

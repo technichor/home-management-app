@@ -5,22 +5,29 @@ import { prisma } from "@/lib/db";
 import { BRAND_NAME } from "@/lib/brand";
 import Logo from "@/components/Logo";
 import LinkButton from "@/components/LinkButton";
+import { orderedListItems } from "@/lib/media/lists";
 
 // A public list (docs/domains/lists.md, Sharing): anyone with its link sees it, signed in or not. Read only, and only
 // what's still to get (checked items are left off, so "already got it" isn't given away). Nothing else about the
 // household is shown, and search engines are asked not to list it.
 
 async function publicList(token: string) {
-  return prisma.list.findUnique({
+  const list = await prisma.list.findUnique({
     where: { publicToken: token },
     select: {
+      id: true,
       name: true,
       kind: true,
       archivedAt: true,
+      ownerUserId: true,
+      mediaType: true,
+      mediaOrder: true,
       owner: { select: { firstName: true } },
-      items: { where: { checked: false }, orderBy: { position: "asc" }, select: { id: true, text: true, quantity: true, notes: true, url: true } },
+      items: { where: { checked: false }, orderBy: { position: "asc" }, select: { id: true, text: true, quantity: true, notes: true, url: true, mediaItemId: true, position: true } },
     },
   });
+  // A media list shows in its order, which may follow its owner's ranking (only the order: nothing else of it).
+  return list && { ...list, items: list.kind === "MEDIA" ? await orderedListItems(list, list.items) : list.items };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {

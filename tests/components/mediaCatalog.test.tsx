@@ -7,6 +7,7 @@ import { App } from "antd";
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(app)/media/actions", () => ({ setOwnershipAction: vi.fn(), itemDetailsAction: vi.fn() }));
+vi.mock("@/app/(app)/media/listActions", () => ({ listsForItemAction: vi.fn(), addToMediaListAction: vi.fn(), removeFromMediaListAction: vi.fn(), createMediaListAction: vi.fn() }));
 
 import CatalogClient from "@/app/(app)/media/[type]/catalog/CatalogClient";
 import MediaPoster from "@/components/MediaPoster";
@@ -39,7 +40,7 @@ const choose = async (label: string, option: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(itemDetailsAction).mockResolvedValue({ ok: true, tier: "LOVE", rank: 3, lastChange: null });
+  vi.mocked(itemDetailsAction).mockResolvedValue({ ok: true, tier: "LOVE", rank: 3, lastChange: null, lists: [] });
 });
 
 describe("CatalogClient", () => {
@@ -135,7 +136,13 @@ describe("CatalogClient", () => {
   });
 
   it("opens an item's details: poster, runtime, genres, critics, my tier and rank, ownership and its TMDB page", async () => {
-    vi.mocked(itemDetailsAction).mockResolvedValue({ ok: true, tier: "LOVE", rank: 3, lastChange: { status: "OWNED", source: "IMPORT", updatedAt: "2026-11-20T10:00:00Z", updatedBy: "Sam Smith" } });
+    vi.mocked(itemDetailsAction).mockResolvedValue({
+      ok: true,
+      tier: "LOVE",
+      rank: 3,
+      lastChange: { status: "OWNED", source: "IMPORT", updatedAt: "2026-11-20T10:00:00Z", updatedBy: "Sam Smith" },
+      lists: [{ id: "l1", name: "Movie night" }],
+    });
     setup({ ownership: { m1: owned() } });
     await userEvent.click(screen.getByRole("button", { name: /^Heat(?!:)/ }));
     const drawer = await screen.findByRole("dialog");
@@ -148,12 +155,14 @@ describe("CatalogClient", () => {
     expect(await within(drawer).findByText("Love it · #3 in my ranking")).toBeInTheDocument();
     expect(within(drawer).getByText("Marked owned by Sam Smith in an import on Nov 20, 2026")).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: "Heat: owned, 4K disc · Movies Anywhere" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: "Movie night" })).toHaveAttribute("href", "/lists/l1");
+    expect(within(drawer).getByRole("button", { name: "Add Heat to a list" })).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: "Open on TMDB" })).toHaveAttribute("href", "https://www.themoviedb.org/movie/949");
     await userEvent.click(within(drawer).getByRole("button", { name: "Close" }));
   });
 
   it("details for an item with nothing known, not ranked, not owned", async () => {
-    vi.mocked(itemDetailsAction).mockResolvedValue({ ok: true, tier: null, rank: null, lastChange: { status: "NOT_OWNED", source: "MANUAL", updatedAt: "2026-11-21T10:00:00Z", updatedBy: null } });
+    vi.mocked(itemDetailsAction).mockResolvedValue({ ok: true, tier: null, rank: null, lastChange: { status: "NOT_OWNED", source: "MANUAL", updatedAt: "2026-11-21T10:00:00Z", updatedBy: null }, lists: [] });
     setup();
     await userEvent.click(screen.getByRole("button", { name: /^Nothing Known(?! )/ }));
     const drawer = await screen.findByRole("dialog");
@@ -167,7 +176,7 @@ describe("CatalogClient", () => {
   });
 
   it("a tier without a rank, and details that couldn't load, show what they can", async () => {
-    vi.mocked(itemDetailsAction).mockResolvedValueOnce({ ok: true, tier: "SKIP", rank: null, lastChange: null });
+    vi.mocked(itemDetailsAction).mockResolvedValueOnce({ ok: true, tier: "SKIP", rank: null, lastChange: null, lists: [] });
     const { unmount } = setup();
     await userEvent.click(screen.getByRole("button", { name: /^Heat(?!:)/ }));
     expect(await screen.findByText("Haven't seen / not for me")).toBeInTheDocument();
@@ -181,7 +190,7 @@ describe("CatalogClient", () => {
 
   it("closing the drawer before the details arrive is fine", async () => {
     let release!: () => void;
-    vi.mocked(itemDetailsAction).mockImplementationOnce(() => new Promise((r) => (release = () => r({ ok: true, tier: null, rank: null, lastChange: null }))));
+    vi.mocked(itemDetailsAction).mockImplementationOnce(() => new Promise((r) => (release = () => r({ ok: true, tier: null, rank: null, lastChange: null, lists: [] }))));
     setup();
     await userEvent.click(screen.getByRole("button", { name: /^Heat(?!:)/ }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));

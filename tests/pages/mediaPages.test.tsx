@@ -17,7 +17,8 @@ vi.mock("@/lib/media/rankingViews", async (orig) => ({ ...(await orig<typeof imp
 vi.mock("@/app/(app)/media/[type]/rank/TriageClient", () => ({ default: (p: any) => ((seen.triage = p), <div>triage client</div>) }));
 vi.mock("@/app/(app)/media/[type]/rank/compare/MediaCompareClient", () => ({ default: (p: any) => ((seen.compare = p), <div>compare client</div>) }));
 vi.mock("@/app/(app)/media/[type]/rank/list/RankingListClient", () => ({ default: (p: any) => ((seen.list = p), <div>ranking list client</div>) }));
-vi.mock("@/lib/db", () => ({ prisma: { mediaItem: { count: vi.fn(), findMany: vi.fn() }, mediaRankingEntry: { count: vi.fn(), findMany: vi.fn() } } }));
+vi.mock("@/lib/db", () => ({ prisma: { mediaItem: { count: vi.fn(), findMany: vi.fn() }, mediaRankingEntry: { count: vi.fn(), findMany: vi.fn() }, list: { findMany: vi.fn() } } }));
+vi.mock("@/app/(app)/media/[type]/lists/MyListsClient", () => ({ default: (p: any) => ((seen.myLists = p), <div>my lists client</div>) }));
 vi.mock("@/lib/media/ownership", async (orig) => ({ ...(await orig<typeof import("@/lib/media/ownership")>()), householdOwnership: vi.fn(async () => new Map()) }));
 vi.mock("@/lib/media/ownershipImport", () => ({ recentImports: vi.fn(async () => [{ id: "i1" }]) }));
 vi.mock("@/app/(app)/media/[type]/import-export/ImportExportClient", () => ({ default: (p: any) => ((seen.importExport = p), <div>import export client</div>) }));
@@ -140,9 +141,27 @@ describe("Media pages", () => {
     });
   });
 
-  it.each([["My lists", MediaListsPage]])("%s has a page for movies, and is a 404 for an unknown category", async (title, Page) => {
-    render(await Page({ params: movies() }));
-    expect(screen.getByRole("heading", { name: `Movies: ${title}` })).toBeInTheDocument();
-    await expect(Page({ params: Promise.resolve({ type: "nope" }) })).rejects.toThrow("NOT_FOUND");
+  it("My lists shows the media lists of the category the person can see, with whose and who sees them", async () => {
+    const list = (over: object) => ({
+      id: "l1", name: "Movie night", householdId: "h1", kind: "MEDIA", ownerUserId: "u1", sharedWithHousehold: false, publicToken: null, mediaOrder: "RANKING",
+      shares: [], owner: { firstName: "Sam", lastName: "Smith" }, _count: { items: 3 }, ...over,
+    });
+    vi.mocked(prisma.list.findMany).mockResolvedValue([
+      list({}),
+      list({ id: "l2", name: "Theirs", householdId: "h2", ownerUserId: "u9", owner: { firstName: "Pat", lastName: "Ray" }, mediaOrder: null, shares: [{ userId: "u1", canEdit: false }] }),
+      list({ id: "l3", name: "Orphan", ownerUserId: null, owner: null, sharedWithHousehold: true, publicToken: "t" }),
+    ] as any);
+    render(await MediaListsPage({ params: movies() }));
+    expect(vi.mocked(prisma.list.findMany).mock.calls[0][0]!.where).toMatchObject({ kind: "MEDIA", mediaType: "MOVIE", archivedAt: null });
+    expect(seen.myLists).toEqual({
+      type: "MOVIE",
+      slug: "movies",
+      lists: [
+        { id: "l1", name: "Movie night", count: 3, order: "RANKING", visibility: "PERSONAL", owner: null, canEdit: true },
+        { id: "l2", name: "Theirs", count: 3, order: "LIST", visibility: "SHARED", owner: "Pat Ray", canEdit: false },
+        { id: "l3", name: "Orphan", count: 3, order: "RANKING", visibility: "PUBLIC", owner: null, canEdit: true },
+      ],
+    });
+    await expect(MediaListsPage({ params: Promise.resolve({ type: "nope" }) })).rejects.toThrow("NOT_FOUND");
   });
 });

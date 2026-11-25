@@ -2293,3 +2293,37 @@ a.brief-row:hover {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+.media-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.media-list-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.media-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--surface);
+}
+.media-list-row + .media-list-row {
+  border-top: 1px solid var(--border);
+}
+.media-card-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.media-detail-lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}

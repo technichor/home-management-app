@@ -41,9 +41,9 @@ async function catalogState(def: MediaTypeDef) {
   return prisma.mediaCatalogState.upsert({ where: { type: def.type }, create: { type: def.type }, update: {} });
 }
 
-/** Items someone has ranked or owns (and so are retired rather than removed). */
-const referenced: Prisma.MediaItemWhereInput = { OR: [{ rankingEntries: { some: {} } }, { ownerships: { some: {} } }] };
-const unreferenced: Prisma.MediaItemWhereInput = { rankingEntries: { none: {} }, ownerships: { none: {} } };
+/** Items someone has ranked, listed or owns (and so are retired rather than removed). */
+const referenced: Prisma.MediaItemWhereInput = { OR: [{ rankingEntries: { some: {} } }, { ownerships: { some: {} } }, { listItems: { some: {} } }] };
+const unreferenced: Prisma.MediaItemWhereInput = { rankingEntries: { none: {} }, ownerships: { none: {} }, listItems: { none: {} } };
 
 export type CatalogStatus = {
   configured: { source: boolean; ratings: boolean };

@@ -62,8 +62,11 @@ test("ranking movies: triage with undo, the critic-score order, compare, drag, e
   await page.mouse.move(to!.x + 20, to!.y + 5, { steps: 20 });
   await page.mouse.up();
   await expect.poll(() => rankingTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo"]);
-  await page.reload();
-  await expect.poll(() => rankingTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo"]);
+  // Saved: it's still there after a reload (once the save, which runs after the drop, has reached the server).
+  await expect(async () => {
+    await page.reload();
+    expect(await rankingTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo"]);
+  }).toPass();
 
   // Export: format 1, in rank order.
   const download = page.waitForEvent("download");

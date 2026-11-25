@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/db", () => ({ prisma: { list: { findUnique: vi.fn() } } }));
+vi.mock("@/lib/media/lists", () => ({ orderedListItems: vi.fn(async (_list: unknown, items: { id: string }[]) => [...items].reverse()) }));
 
 import { prisma } from "@/lib/db";
 import PublicListPage, { generateMetadata } from "@/app/l/[token]/page";
@@ -27,6 +28,16 @@ const stored = (over: object = {}) => ({
 
 beforeEach(() => vi.clearAllMocks());
 
+describe("PublicListPage, for a media list", () => {
+  it("shows its items in its order (which may follow its owner's ranking)", async () => {
+    const { orderedListItems } = await import("@/lib/media/lists");
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(stored({ kind: "MEDIA", name: "Top movies" }) as any);
+    render(await PublicListPage(params()));
+    expect(orderedListItems).toHaveBeenCalled();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringMatching(/^Socks/), expect.stringMatching(/^Lego set/)]);
+  });
+});
+
 describe("PublicListPage", () => {
   it("finds the list by its public link only, and reads only what's still to get", async () => {
     vi.mocked(prisma.list.findUnique).mockResolvedValue(stored() as any);
@@ -35,7 +46,7 @@ describe("PublicListPage", () => {
     expect(args.where).toEqual({ publicToken: "abc" });
     expect(args.select.items.where).toEqual({ checked: false });
     // Nothing about the household, its people, or who the items are for.
-    expect(Object.keys(args.select).sort()).toEqual(["archivedAt", "items", "kind", "name", "owner"]);
+    expect(Object.keys(args.select).sort()).toEqual(["archivedAt", "id", "items", "kind", "mediaOrder", "mediaType", "name", "owner", "ownerUserId"]);
     expect(args.select.owner).toEqual({ select: { firstName: true } });
   });
 

@@ -231,3 +231,31 @@ describe("reorderItemsAction", () => {
     await expect(reorderItemsAction("l1", ["a", "a", "b"])).rejects.toThrow("does not match");
   });
 });
+
+describe("media lists through the Lists actions", () => {
+  const mediaList = (mediaOrder: "RANKING" | "LIST") => ({ ...myList, kind: "MEDIA", mediaType: "MOVIE", mediaOrder });
+
+  it("take no typed items, no check-offs and no text edits (only catalog items, added from Media)", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(mediaList("LIST") as any);
+    await expect(addItemsAction("l1", ["Heat"])).rejects.toThrow("A media list holds only items from the catalog. Add them from Media.");
+    await expect(toggleItemAction("i1", true)).rejects.toThrow("Items on a media list aren't checked off");
+    await expect(updateItemAction("i1", { text: "Something else" })).rejects.toThrow("A media list holds only items from the catalog");
+    expect(prisma.listItem.createMany).not.toHaveBeenCalled();
+    expect(prisma.listItem.update).not.toHaveBeenCalled();
+  });
+
+  it("can be dragged in their own order, but not while following the ranking", async () => {
+    vi.mocked(prisma.listItem.findMany).mockResolvedValue([{ id: "a" }, { id: "b" }] as any);
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(mediaList("LIST") as any);
+    await reorderItemsAction("l1", ["b", "a"]);
+    expect(prisma.listItem.update).toHaveBeenCalledWith({ where: { id: "b" }, data: { position: 0 } });
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(mediaList("RANKING") as any);
+    await expect(reorderItemsAction("l1", ["a", "b"])).rejects.toThrow("This list follows your ranking. Switch it to its own order first.");
+  });
+
+  it("can have an item removed", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue(mediaList("RANKING") as any);
+    await deleteItemAction("i1");
+    expect(prisma.listItem.delete).toHaveBeenCalledWith({ where: { id: "i1" } });
+  });
+});

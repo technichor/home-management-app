@@ -83,3 +83,15 @@ describe("recordComparisonAction", () => {
     await expect(recordComparisonAction("l1", "a", "b", "A")).rejects.toThrow("List not found");
   });
 });
+
+describe("a media list", () => {
+  it("following its owner's ranking can't be ranked here", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue({ id: "l1", householdId: "h1", sortMode: "PAIRWISE", kind: "MEDIA", mediaOrder: "RANKING", ownerUserId: "u1", sharedWithHousehold: true, shares: [] } as any);
+    expect(await recordComparisonAction("l1", "a", "b", "A")).toEqual({ ok: false, error: "This list follows your ranking. Switch it to its own order to rank it here." });
+  });
+  it("in its own order is ranked like any list", async () => {
+    vi.mocked(prisma.list.findUnique).mockResolvedValue({ id: "l1", householdId: "h1", sortMode: "PAIRWISE", kind: "MEDIA", mediaOrder: "LIST", ownerUserId: "u1", sharedWithHousehold: true, shares: [] } as any);
+    setItems([item("a", 1500, 0), item("b", 1500, 1)]);
+    expect(await recordComparisonAction("l1", "a", "b", "A")).toEqual({ ok: true, a: 1516, b: 1484 });
+  });
+});

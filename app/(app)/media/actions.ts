@@ -12,6 +12,7 @@ import { mediaTypeBySlug, type MediaTypeDef } from "@/lib/media/types";
 import { householdOwnership, lastOwnershipChange, setOwnership } from "@/lib/media/ownership";
 import { applyOwnershipImport, planOwnershipImport } from "@/lib/media/ownershipImport";
 import { ACTIVE_TIERS } from "@/lib/media/ranking";
+import { visibleListsWhere } from "@/lib/listAccess";
 
 // Media's server actions. They are public endpoints: each one requires a signed-in member who has turned Media on, and
 // only ever reads or changes that person's own ranking (rankings are private) or their household's ownership.
@@ -82,7 +83,10 @@ export async function setOwnershipAction(slug: string, itemId: string, change: {
   });
 }
 
-/** What the details drawer shows beyond the card: the person's tier and rank, and the household's last ownership change. */
+/**
+ * What the details drawer shows beyond the card: the person's tier and rank, the household's last ownership change, and
+ * the media lists the item is on that the person can see.
+ */
 export async function itemDetailsAction(slug: string, itemId: string) {
   const me = await requireMediaMember();
   return attempt(async () => {
@@ -92,7 +96,12 @@ export async function itemDetailsAction(slug: string, itemId: string) {
     if (entry && entry.position !== null && (ACTIVE_TIERS as readonly string[]).includes(entry.tier)) {
       rank = 1 + (await prisma.mediaRankingEntry.count({ where: { rankingId: entry.rankingId, tier: { in: [...ACTIVE_TIERS] }, position: { lt: entry.position } } }));
     }
-    return { tier: entry?.tier ?? null, rank, lastChange: await lastOwnershipChange(me.householdId, itemId) };
+    const lists = await prisma.list.findMany({
+      where: { ...visibleListsWhere(me), kind: "MEDIA", archivedAt: null, items: { some: { mediaItemId: itemId } } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    return { tier: entry?.tier ?? null, rank, lastChange: await lastOwnershipChange(me.householdId, itemId), lists };
   });
 }
 

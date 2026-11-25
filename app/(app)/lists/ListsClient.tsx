@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button, Tag, Space, Modal, Input, Dropdown, Empty, Checkbox, Select, Segmented, App } from "antd";
 import type { MenuProps } from "antd";
 import { GiftOutlined, MoreOutlined } from "@ant-design/icons";
+import MediaIcon from "@/components/MediaIcon";
 import { useRouter } from "next/navigation";
 import {
   createListAction,
@@ -199,6 +200,7 @@ export default function ListsClient({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <Link href={`/lists/${list.id}`} style={{ fontWeight: 500, fontSize: 15, color: "var(--text)" }}>
                         {list.kind === "GIFT" && <GiftOutlined aria-label="Gift ideas" style={{ marginRight: 6, color: "var(--muted)" }} />}
+                        {list.kind === "MEDIA" && list.mediaType && <MediaIcon type={list.mediaType} style={{ marginRight: 6, color: "var(--muted)" }} />}
                         {list.name}
                       </Link>
                       <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
@@ -220,7 +222,8 @@ export default function ListsClient({
                     </div>
 
                     <span style={{ color: "var(--muted)", fontSize: 13, marginRight: 8, whiteSpace: "nowrap" }}>
-                      {list.totalItems === 0 ? "empty" : `${list.checkedItems} / ${list.totalItems}`}
+                      {/* A media list has nothing to check off: just how many it holds. */}
+                      {list.totalItems === 0 ? "empty" : list.kind === "MEDIA" ? `${list.totalItems}` : `${list.checkedItems} / ${list.totalItems}`}
                     </span>
 
                     {menu ? (

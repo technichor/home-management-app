@@ -24,6 +24,9 @@ enum ListKind {
   TODO
   // Gift ideas: an ordinary list whose public page reads as a gift list (and which starts out public).
   GIFT
+  // A media list (docs/domains/media.md, Media lists): catalog items of one media type (List.mediaType), shared like an
+  // ordinary list.
+  MEDIA
 }
 
 enum GroceryCategory {
@@ -42,6 +45,12 @@ enum GroceryCategory {
 enum ListSortMode {
   MANUAL
   PAIRWISE
+}
+
+// A media list's order: following its owner's ranking of that type (live), or its own (dragged, or pairwise).
+enum MediaListOrder {
+  RANKING
+  LIST
 }
 
 enum SyncStatus {
@@ -182,25 +191,28 @@ model ImportVersion {
 }
 
 model List {
-  id                  String       @id @default(cuid())
+  id                  String          @id @default(cuid())
   householdId         String
-  household           Household    @relation(fields: [householdId], references: [id])
+  household           Household       @relation(fields: [householdId], references: [id])
   name                String
   tags                String[]
   archivedAt          DateTime?
-  sortMode            ListSortMode @default(MANUAL)
-  kind                ListKind     @default(STANDARD)
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  sortMode            ListSortMode    @default(MANUAL)
+  kind                ListKind        @default(STANDARD)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
   // Who manages the list's sharing (docs/domains/lists.md, Sharing). Null for the shopping and to-do lists, which
   // are the household's.
   ownerUserId         String?
-  owner               User?        @relation("ListsOwned", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  owner               User?           @relation("ListsOwned", fields: [ownerUserId], references: [id], onDelete: SetNull)
   // Everyone in the household can see and edit it (off: only its owner and the people it is shared with).
-  sharedWithHousehold Boolean      @default(true)
+  sharedWithHousehold Boolean         @default(true)
   // Set while the list is public: anyone with /l/<token> can view it, signed in or not. A long random value.
-  publicToken         String?      @unique
+  publicToken         String?         @unique
   shares              ListShare[]
+  // A MEDIA list's media type and order (null on every other kind).
+  mediaType           MediaType?
+  mediaOrder          MediaListOrder?
 
   items ListItem[]
 
@@ -248,11 +260,16 @@ model ListItem {
   maintenanceItem     MaintenanceItem? @relation(fields: [maintenanceItemId], references: [id], onDelete: SetNull)
   serviceDueOn        DateTime?        @db.Date
   previousServicedOn  DateTime?        @db.Date
+  // On a MEDIA list, the catalog item (its type the list's; once per list). `text` keeps its title for plain views.
+  mediaItemId         String?
+  mediaItem           MediaItem?       @relation(fields: [mediaItemId], references: [id], onDelete: Restrict)
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
   // One to-do per service date of an item, so two page loads at once can't both create it.
   @@unique([maintenanceItemId, serviceDueOn])
+  @@unique([listId, mediaItemId])
+  @@index([mediaItemId])
 }
 
 // A household-to-household handshake, attached to the Contact it was started from.
@@ -911,6 +928,7 @@ model MediaItem {
 
   rankingEntries MediaRankingEntry[]
   ownerships     MediaOwnership[]
+  listItems      ListItem[]
 
   @@unique([type, tmdbId])
   @@index([type, catalogRank])

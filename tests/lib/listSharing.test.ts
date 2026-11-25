@@ -15,7 +15,7 @@ describe("removeUserFromLists", () => {
     expect(tx.listShare.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     expect(tx.user.findFirst).toHaveBeenCalledWith({ where: { householdId: "h1", role: "OWNER", id: { not: "u1" } }, orderBy: { createdAt: "asc" }, select: { id: true } });
     expect(tx.list.updateMany).toHaveBeenCalledWith({
-      where: { householdId: "h1", ownerUserId: "u1", kind: { in: ["STANDARD", "GIFT"] } },
+      where: { householdId: "h1", ownerUserId: "u1", kind: { in: ["STANDARD", "GIFT", "MEDIA"] } },
       data: { ownerUserId: "o2" },
     });
   });

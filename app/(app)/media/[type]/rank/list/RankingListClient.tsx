@@ -17,6 +17,7 @@ import type { OwnedFilter, Ownership } from "@/lib/media/ownership";
 import { ACTIVE_TIERS, TIER_LABELS, type ActiveTier } from "@/lib/media/ranking";
 import { mediaTypeDef } from "@/lib/media/types";
 import { rebuildRankingAction, reorderRankingAction } from "@/app/(app)/media/actions";
+import { saveTopAsListAction } from "@/app/(app)/media/listActions";
 
 export type RankingRow = {
   id: string;
@@ -106,6 +107,14 @@ export default function RankingListClient({ type, slug, items: serverItems }: { 
     }
   }
 
+  /** Save the top N as a new list (a snapshot, in its own order), named for when it was made, and open it. */
+  async function saveAsList() {
+    const name = `My top ${top} (${new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" })})`;
+    const result = await saveTopAsListAction(slug, top, name);
+    if (!result.ok) return message.error(result.error);
+    router.push(`/lists/${result.id}`);
+  }
+
   async function rebuild() {
     const result = await rebuildRankingAction(slug);
     if (!result.ok) return message.error(result.error);
@@ -140,6 +149,9 @@ export default function RankingListClient({ type, slug, items: serverItems }: { 
             <InputNumber aria-label="How many" min={1} max={items.length} value={top} onChange={(n) => setTop(n ?? DEFAULT_TOP)} style={{ width: 90 }} />
             <Button size="small" icon={<DownloadOutlined />} href={`/media/${slug}/rank/export?top=${top}`}>
               Export top {top}
+            </Button>
+            <Button size="small" onClick={saveAsList}>
+              Save as list
             </Button>
           </Space>
         )}

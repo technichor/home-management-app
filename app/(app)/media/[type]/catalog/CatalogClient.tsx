@@ -7,6 +7,7 @@ import type { MediaFormat, MediaType } from "@prisma/client";
 import MediaPoster from "@/components/MediaPoster";
 import MediaDetailsDrawer from "@/components/MediaDetailsDrawer";
 import MediaOwnershipControl from "@/components/MediaOwnershipControl";
+import MediaAddToList from "@/components/MediaAddToList";
 import { CATALOG_PAGE_SIZE, catalogHref, DECADES, SCORE_FLOORS, type CatalogQuery, type CatalogSort, type TierFilter } from "@/lib/media/catalogQuery";
 import { criticLabel, type MediaCard } from "@/lib/media/items";
 import type { OwnedFilter, OwnershipView, WhereFilter } from "@/lib/media/ownership";
@@ -61,7 +62,10 @@ export default function CatalogClient({
   }
 
   const control = (item: MediaCard) => (
-    <MediaOwnershipControl type={type} slug={slug} itemId={item.id} title={item.title} ownership={owned(item.id)} onChange={setOwned(item.id)} />
+    <span className="media-card-actions">
+      <MediaOwnershipControl type={type} slug={slug} itemId={item.id} title={item.title} ownership={owned(item.id)} onChange={setOwned(item.id)} />
+      <MediaAddToList slug={slug} itemId={item.id} title={item.title} />
+    </span>
   );
 
   return (

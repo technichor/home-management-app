@@ -4,9 +4,10 @@ import { render, screen, waitFor, fireEvent, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 
-const router = { refresh: vi.fn() };
+const router = { refresh: vi.fn(), push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(app)/media/actions", () => ({ reorderRankingAction: vi.fn(), rebuildRankingAction: vi.fn() }));
+vi.mock("@/app/(app)/media/listActions", () => ({ saveTopAsListAction: vi.fn() }));
 // Drags are driven through the handler dnd-kit gives DndContext; the rest of dnd-kit stays real.
 const dnd = vi.hoisted(() => ({ onDragEnd: null as null | ((e: unknown) => void) }));
 vi.mock("@dnd-kit/core", async (orig) => {
@@ -26,6 +27,7 @@ vi.mock("@tanstack/react-virtual", () => ({
 
 import RankingListClient, { type RankingRow } from "@/app/(app)/media/[type]/rank/list/RankingListClient";
 import { rebuildRankingAction, reorderRankingAction } from "@/app/(app)/media/actions";
+import { saveTopAsListAction } from "@/app/(app)/media/listActions";
 
 const row = (n: number, over: Partial<RankingRow> = {}): RankingRow => ({
   id: `m${n}`, title: `Movie ${n}`, year: 1990 + n, posterPath: null, tier: n <= 2 ? "LOVE" : n <= 4 ? "LIKE" : "OKAY", rtCriticScore: n === 1 ? 91 : null, metascore: null, imdbRating: null,
@@ -105,6 +107,20 @@ describe("RankingListClient", () => {
     expect(screen.getByText("Showing 4. Clear the filters to drag.")).toBeInTheDocument();
     await choose("Owned", "Owned or not");
     expect(titles()).toHaveLength(6);
+  });
+
+  it("saves the top N as a list named for the month, and opens it; says why when it can't", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T12:00:00"));
+    vi.mocked(saveTopAsListAction).mockResolvedValueOnce({ ok: false, error: "Your ranking is empty" }).mockResolvedValueOnce({ ok: true, id: "top" });
+    setup();
+    await userEvent.click(screen.getByText("Top N"));
+    await userEvent.click(screen.getByRole("button", { name: "Save as list" }));
+    expect(await screen.findByText("Your ranking is empty")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save as list" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/lists/top"));
+    expect(saveTopAsListAction).toHaveBeenCalledWith("movies", 100, "My top 100 (Nov 2026)");
+    vi.useRealTimers();
   });
 
   it("jumps to a rank", async () => {
