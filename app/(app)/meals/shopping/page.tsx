@@ -4,6 +4,6 @@ import ShoppingList from "./ShoppingList";
 
 export default async function ShoppingPage() {
   const householdId = await pageHouseholdId();
-  const { items } = await loadShopping(householdId);
-  return <ShoppingList items={items} variant="page" />;
+  const { listId, items } = await loadShopping(householdId);
+  return <ShoppingList items={items} variant="page" exportHref={`/lists/${listId}/export`} />;
 }

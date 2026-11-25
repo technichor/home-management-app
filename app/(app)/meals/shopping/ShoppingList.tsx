@@ -20,7 +20,16 @@ const TEMP = "tmp-";
  * a store on a phone (big tap targets); "panel" is the compact one in the planner's slide-over. Changes show at
  * once and are saved in the background; one that fails is put back and offers a retry.
  */
-export default function ShoppingList({ items: serverItems, variant }: { items: ShoppingItem[]; variant: "page" | "panel" }) {
+export default function ShoppingList({
+  items: serverItems,
+  variant,
+  exportHref,
+}: {
+  items: ShoppingItem[];
+  variant: "page" | "panel";
+  /** Where the list downloads as CSV (shown on the page). */
+  exportHref?: string;
+}) {
   const router = useRouter();
   const { message } = App.useApp();
   const [items, setItems] = useState(serverItems);
@@ -134,9 +143,16 @@ export default function ShoppingList({ items: serverItems, variant }: { items: S
   return (
     <div className={`shop shop-${variant}`}>
       {variant === "page" && (
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          Shopping list ({uncheckedCount(items)})
-        </Typography.Title>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            Shopping list ({uncheckedCount(items)})
+          </Typography.Title>
+          {exportHref && (
+            <Button size="small" href={exportHref}>
+              Export CSV
+            </Button>
+          )}
+        </div>
       )}
 
       <div className="shop-add">

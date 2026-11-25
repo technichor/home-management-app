@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Breadcrumb } from "antd";
 import { pageHouseholdId } from "@/lib/auth";
 import { loadTodo } from "@/lib/todo";
-import CompareClient from "@/app/(app)/lists/[id]/compare/CompareClient";
+import CompareClient from "@/components/CompareClient";
 import { recordTodoComparisonAction } from "../actions";
 
 export default async function PrioritizeTodoPage() {

@@ -17,7 +17,7 @@ type Item = {
 
 /**
  * "Which matters more?": two items at a time; each answer is saved by `compare` (which re-sorts the list) and the next
- * pair is the most informative one left. Shared by Lists and the to-do list.
+ * pair is the most informative one left. Shared by Lists, the to-do list and Media.
  */
 export default function CompareClient({
   items: initialItems,

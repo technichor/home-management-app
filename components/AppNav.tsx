@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import { Badge, Drawer } from "antd";
 import { EllipsisOutlined, LogoutOutlined, SafetyCertificateOutlined, SettingOutlined, TeamOutlined } from "@ant-design/icons";
 import Logo from "@/components/Logo";
-import { MODULES, TAB_BAR_COUNT } from "./navModules";
+import { modulesFor, TAB_BAR_COUNT } from "./navModules";
 
 interface AppNavProps {
   householdName: string;
   isSuperuser?: boolean;
+  /** Whether this person has turned Media on (it's opt-in). */
+  mediaEnabled?: boolean;
   unreadMessages?: number;
   logoutAction: () => Promise<void>;
 }
@@ -26,7 +28,7 @@ const isActive = (pathname: string, href: string) =>
 const MORE_SHEET_CHROME = 96;
 const MORE_ROW = 48;
 
-export default function AppNav({ householdName, isSuperuser, unreadMessages = 0, logoutAction }: AppNavProps) {
+export default function AppNav({ householdName, isSuperuser, mediaEnabled = false, unreadMessages = 0, logoutAction }: AppNavProps) {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
 
@@ -42,8 +44,9 @@ export default function AppNav({ householdName, isSuperuser, unreadMessages = 0,
     ...(isSuperuser ? [{ href: "/admin", label: "Admin", icon: <SafetyCertificateOutlined aria-hidden /> }] : []),
   ];
 
-  const tabModules = MODULES.slice(0, TAB_BAR_COUNT);
-  const moreModules = MODULES.slice(TAB_BAR_COUNT);
+  const modules = modulesFor({ media: mediaEnabled });
+  const tabModules = modules.slice(0, TAB_BAR_COUNT);
+  const moreModules = modules.slice(TAB_BAR_COUNT);
   const moreActive = [...moreModules, ...account].some((m) => isActive(pathname, m.href));
 
   const logout = (
@@ -64,7 +67,7 @@ export default function AppNav({ householdName, isSuperuser, unreadMessages = 0,
         </Link>
 
         <nav className="nav-group" aria-label="Modules">
-          {MODULES.map((m) => (
+          {modules.map((m) => (
             <Link key={m.key} href={m.href} className="nav-item" aria-current={isActive(pathname, m.href) ? "page" : undefined}>
               {m.icon}
               {m.label}

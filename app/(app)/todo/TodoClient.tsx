@@ -114,12 +114,15 @@ export default function TodoClient({
   members,
   myContactId,
   today,
+  exportHref,
 }: {
   open: TodoItem[];
   done: TodoItem[];
   members: MemberOption[];
   myContactId: string | null;
   today: string;
+  /** Where the list downloads as CSV. */
+  exportHref?: string;
 }) {
   const router = useRouter();
   const { message } = App.useApp();
@@ -279,11 +282,18 @@ export default function TodoClient({
         <Typography.Title level={4} style={{ margin: 0 }}>
           To-do
         </Typography.Title>
-        {open.length > 1 && (
-          <Link href="/todo/prioritize">
-            <Button size="small">Prioritize</Button>
-          </Link>
-        )}
+        <span style={{ display: "flex", gap: 8 }}>
+          {open.length > 1 && (
+            <Link href="/todo/prioritize">
+              <Button size="small">Prioritize</Button>
+            </Link>
+          )}
+          {exportHref && (
+            <Button size="small" href={exportHref}>
+              Export CSV
+            </Button>
+          )}
+        </span>
       </div>
 
       <div className="todo-add">

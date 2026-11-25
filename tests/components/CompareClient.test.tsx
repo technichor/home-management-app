@@ -4,7 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 
-import CompareClient from "@/app/(app)/lists/[id]/compare/CompareClient";
+import CompareClient from "@/components/CompareClient";
 
 const compare = vi.fn();
 

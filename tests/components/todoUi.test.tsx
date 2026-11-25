@@ -89,6 +89,14 @@ describe("the list", () => {
     expect(screen.getByRole("link", { name: "Prioritize" })).toHaveAttribute("href", "/todo/prioritize");
   });
 
+  it("offers the list as a CSV download when given where it downloads from", () => {
+    const { unmount } = setup();
+    expect(screen.queryByRole("link", { name: "Export CSV" })).toBeNull();
+    unmount();
+    setup({ exportHref: "/lists/t1/export" });
+    expect(screen.getByRole("link", { name: "Export CSV" })).toHaveAttribute("href", "/lists/t1/export");
+  });
+
   it("says when there is nothing to do, and offers no Prioritize for fewer than two", () => {
     setup();
     expect(screen.getByText("Nothing to do. Add something above.")).toBeInTheDocument();

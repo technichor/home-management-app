@@ -259,12 +259,17 @@ describe("sort mode", () => {
   it("hides drag handles and offers Prioritize when pairwise", () => {
     setup({ sortMode: "PAIRWISE" });
     expect(screen.queryByLabelText("Drag to reorder")).not.toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/lists/l1/compare");
+    expect(screen.getByRole("link", { name: /Prioritize/ })).toHaveAttribute("href", "/lists/l1/compare");
   });
 
   it("hides Prioritize in pairwise mode with fewer than two unchecked items", () => {
     setup({ sortMode: "PAIRWISE", items: [items[0], items[1]] });
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Prioritize/ })).not.toBeInTheDocument();
+  });
+
+  it("offers the list as a CSV download, also to someone who can only view it", () => {
+    setup({ canEdit: false });
+    expect(screen.getByRole("link", { name: /Export CSV/ })).toHaveAttribute("href", "/lists/l1/export");
   });
 
   it("switches to pairwise after confirmation", async () => {

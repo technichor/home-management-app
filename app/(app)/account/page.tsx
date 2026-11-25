@@ -5,12 +5,15 @@ import ChangePasswordForm from "@/components/ChangePasswordForm";
 import { pageMember } from "@/lib/auth";
 import { googleAccountView } from "@/lib/googleCalendar";
 import GoogleAccountCard from "@/components/GoogleAccountCard";
+import MediaOptInCard from "@/components/MediaOptInCard";
+import { mediaEnabledFor } from "@/lib/media/access";
+import { enabledMediaTypes } from "@/lib/media/types";
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const { id: userId, householdId, email } = await pageMember();
 
   const { google } = await searchParams;
-  const [me, members, googleView] = await Promise.all([
+  const [me, members, googleView, mediaEnabled] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { contact: { select: { id: true, firstName: true, lastName: true } } },
@@ -21,6 +24,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
     }),
     googleAccountView(userId),
+    mediaEnabledFor(userId),
   ]);
 
   const current = me?.contact;
@@ -32,6 +36,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         members={members.map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}` }))}
       />
       <GoogleAccountCard view={googleView} outcome={google ?? null} />
+      <MediaOptInCard enabled={mediaEnabled} categories={enabledMediaTypes().map((t) => t.label)} />
       <ChangeEmailForm currentEmail={email} />
       <ChangePasswordForm />
     </div>

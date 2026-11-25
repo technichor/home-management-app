@@ -42,3 +42,40 @@ describe("parseListItemsCSV: short rows", () => {
     expect(errors).toEqual([{ row: 2, column: "text", message: "text is required" }]);
   });
 });
+
+describe("listItemsToCSV", () => {
+  it("writes the export columns in order, numbering rows from 1", async () => {
+    const { listItemsToCSV, LIST_EXPORT_COLUMNS } = await import("@/lib/listCsv");
+    const csv = listItemsToCSV([
+      { text: "Milk, 2%", quantity: "1 gal", notes: null, url: null, checked: true },
+      { text: "Gift", quantity: null, notes: 'Say "hi"', url: "https://shop.test/g", checked: false },
+    ]);
+    expect(LIST_EXPORT_COLUMNS).toEqual(["text", "quantity", "notes", "url", "checked", "position"]);
+    expect(csv.split("\r\n")).toEqual([
+      "text,quantity,notes,url,checked,position",
+      '"Milk, 2%",1 gal,,,true,1',
+      'Gift,,"Say ""hi""",https://shop.test/g,false,2',
+    ]);
+  });
+
+  it("an empty list is just the header", async () => {
+    const { listItemsToCSV } = await import("@/lib/listCsv");
+    expect(listItemsToCSV([])).toBe("text,quantity,notes,url,checked,position");
+  });
+
+  it("re-imports cleanly: the importer reads text, quantity and notes back", async () => {
+    const { listItemsToCSV, parseListItemsCSV } = await import("@/lib/listCsv");
+    const csv = listItemsToCSV([{ text: "Eggs", quantity: "12", notes: "Free range", url: "https://x.test", checked: true }]);
+    expect(parseListItemsCSV(csv)).toEqual({ items: [{ text: "Eggs", quantity: "12", notes: "Free range" }], errors: [] });
+  });
+});
+
+describe("listExportFileName", () => {
+  it("is the list's name as a slug, then the date", async () => {
+    const { listExportFileName } = await import("@/lib/listCsv");
+    expect(listExportFileName("Christmas gifts", "2026-11-25")).toBe("christmas-gifts-2026-11-25.csv");
+    expect(listExportFileName("  Mom's   B-day!! ", "2026-11-25")).toBe("mom-s-b-day-2026-11-25.csv");
+    expect(listExportFileName("???", "2026-11-25")).toBe("list-2026-11-25.csv");
+    expect(listExportFileName(`${"a".repeat(59)} bcd`, "2026-11-25")).toBe(`${"a".repeat(59)}-2026-11-25.csv`);
+  });
+});

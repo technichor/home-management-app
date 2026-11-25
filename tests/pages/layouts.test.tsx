@@ -31,9 +31,11 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/font/google", () => ({ Outfit: () => ({ variable: "font-outfit" }) }));
 vi.mock("@/lib/messaging", () => ({ totalUnread: vi.fn().mockResolvedValue(0) }));
+vi.mock("@/lib/media/access", () => ({ mediaEnabledFor: vi.fn().mockResolvedValue(false) }));
 
 import { getSessionUser } from "@/lib/auth";
 import { totalUnread } from "@/lib/messaging";
+import { mediaEnabledFor } from "@/lib/media/access";
 import RootLayout, { metadata, viewport } from "@/app/layout";
 import RootPage from "@/app/page";
 import AppLayout from "@/app/(app)/layout";
@@ -133,6 +135,17 @@ describe("AppLayout", () => {
     render(await AppLayout({ children: null }));
     expect(totalUnread).toHaveBeenCalledWith("u9");
     expect(screen.getAllByLabelText("4 unread messages").length).toBeGreaterThan(0);
+  });
+
+  it("shows Media in the nav only to someone who has turned it on", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ id: "u7", household } as any);
+    const { unmount } = render(await AppLayout({ children: null }));
+    expect(mediaEnabledFor).toHaveBeenCalledWith("u7");
+    expect(screen.queryByRole("link", { name: "Media" })).toBeNull();
+    unmount();
+    vi.mocked(mediaEnabledFor).mockResolvedValueOnce(true);
+    render(await AppLayout({ children: null }));
+    expect(screen.getAllByRole("link", { name: "Media" })[0]).toHaveAttribute("href", "/media");
   });
 
   it("renders the nav and children for a member", async () => {

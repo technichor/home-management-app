@@ -53,3 +53,26 @@ export function parseListItemsCSV(csvText: string): {
 
   return { items, errors };
 }
+
+/** The columns of an exported list (every kind of list), in order. Importing such a file reads text, quantity and notes. */
+export const LIST_EXPORT_COLUMNS = ["text", "quantity", "notes", "url", "checked", "position"] as const;
+
+export type ExportableListItem = { text: string; quantity: string | null; notes: string | null; url: string | null; checked: boolean };
+
+/** A list's items as CSV, in the order given; `position` is 1 for the first row. */
+export function listItemsToCSV(items: ExportableListItem[]): string {
+  const data = items.map((item, i) => [item.text, item.quantity ?? "", item.notes ?? "", item.url ?? "", item.checked ? "true" : "false", i + 1]);
+  // The header as the first row, so an empty list still has it.
+  return Papa.unparse([[...LIST_EXPORT_COLUMNS], ...data]);
+}
+
+/** A date-stamped file name for an exported list: "Christmas gifts" on 2026-11-25 → christmas-gifts-2026-11-25.csv. */
+export function listExportFileName(listName: string, date: string): string {
+  const slug = listName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return `${slug || "list"}-${date}.csv`;
+}

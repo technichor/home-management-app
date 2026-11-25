@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { Breadcrumb } from "antd";
 import { prisma } from "@/lib/db";
-import CompareClient from "./CompareClient";
+import CompareClient from "@/components/CompareClient";
 import { pageMember } from "@/lib/auth";
 import { accessTo, canEditList, isShareable } from "@/lib/listAccess";
 import { recordComparisonAction } from "../../actions";
