@@ -5,7 +5,7 @@
 //
 // It starts a real Postgres from the `embedded-postgres` npm package in a temp directory, applies
 // every migration from scratch (so the migrations are tested too), then lets Playwright build and
-// start the app against it, with a stand-in Google (scripts/fakeGoogle.mjs). DATABASE_URL is set explicitly here, which overrides .env.local.
+// start the app against it, with a stand-in Google (scripts/fakeGoogle.mjs) and TMDB/OMDb (scripts/fakeMedia.mjs). DATABASE_URL is set explicitly here, which overrides .env.local.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -13,10 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { startFakeGoogle } from "./fakeGoogle.mjs";
+import { startFakeMedia } from "./fakeMedia.mjs";
 
 const PG_PORT = Number(process.env.E2E_PG_PORT ?? 54329);
 const APP_PORT = Number(process.env.E2E_APP_PORT ?? 3100);
 const GOOGLE_PORT = Number(process.env.E2E_GOOGLE_PORT ?? 3199);
+const MEDIA_PORT = Number(process.env.E2E_MEDIA_PORT ?? 3198);
 const dir = mkdtempSync(join(tmpdir(), "home-mgmt-e2e-"));
 
 const pg = new EmbeddedPostgres({ databaseDir: join(dir, "pg"), user: "postgres", password: "e2e", port: PG_PORT, persistent: false });
@@ -30,8 +32,10 @@ function run(command, args, env) {
 
 let exitCode = 1;
 let google;
+let media;
 try {
   google = await startFakeGoogle(GOOGLE_PORT);
+  media = await startFakeMedia(MEDIA_PORT);
   await pg.initialise();
   await pg.start();
   await pg.createDatabase("e2e");
@@ -52,6 +56,11 @@ try {
     GOOGLE_OAUTH_API: `http://localhost:${GOOGLE_PORT}`,
     GOOGLE_CALENDAR_API: `http://localhost:${GOOGLE_PORT}/calendar/v3`,
     E2E_GOOGLE_PORT: String(GOOGLE_PORT),
+    // The movie catalog, against the stand-in TMDB and OMDb (scripts/fakeMedia.mjs).
+    TMDB_READ_TOKEN: "e2e-tmdb",
+    TMDB_API: `http://localhost:${MEDIA_PORT}/3`,
+    OMDB_API_KEY: "e2e-omdb",
+    OMDB_API: `http://localhost:${MEDIA_PORT}/omdb/`,
   };
 
   console.log("Applying migrations to the test database...");
@@ -59,6 +68,7 @@ try {
   if (exitCode === 0) exitCode = await run("npx", ["playwright", "test", ...process.argv.slice(2)], env);
 } finally {
   google?.close();
+  media?.close();
   await pg.stop().catch(() => {});
   rmSync(dir, { recursive: true, force: true });
 }

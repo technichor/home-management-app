@@ -897,6 +897,15 @@ model MediaItem {
   imdbRating       Float?
   // When OMDb was last asked (even if it had nothing), so the backfill resumes where it stopped.
   ratingsFetchedAt DateTime?
+  // The type's seed score (0-100, lib/media/types.ts referenceScore), kept in step with the scores it comes from so the
+  // catalog can sort and filter by it; null until the item has any score.
+  referenceScore   Int?
+  // When the source's details (IMDb id, runtime) were last fetched.
+  detailsFetchedAt DateTime?
+  // When a catalog seed last found it in the source's top list; a full seed retires or removes items it didn't find.
+  lastSeededAt     DateTime?
+  // Added by a superuser by its id: kept even when it isn't in the source's top list.
+  addedManually    Boolean   @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -905,7 +914,20 @@ model MediaItem {
 
   @@unique([type, tmdbId])
   @@index([type, catalogRank])
+  @@index([type, referenceScore])
   @@index([imdbId])
+}
+
+// The catalog of one media type: how big it should be, and where a running seed has got to (it runs in batches so each
+// request stays short, and resumes where it stopped).
+model MediaCatalogState {
+  type              MediaType @id
+  targetSize        Int       @default(3000)
+  // The source page the running seed continues from; null when no seed is running.
+  nextPage          Int?
+  runStartedAt      DateTime?
+  lastRunFinishedAt DateTime?
+  updatedAt         DateTime  @updatedAt
 }
 
 // A person's choice to use Media. Null enabledAt (or no row) = off, the default; turning it off keeps their data.

@@ -12,8 +12,22 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/media/access", () => ({ pageMediaMember: vi.fn(async () => ({ id: "u1", householdId: "h1" })) }));
+vi.mock("@/lib/media/ranking", async (orig) => ({ ...(await orig<typeof import("@/lib/media/ranking")>()), tierCounts: vi.fn(async () => ({ LOVE: 1, LIKE: 0, OKAY: 0, SKIP: 0, UNSORTED: 9 })) }));
+vi.mock("@/lib/media/rankingViews", async (orig) => ({ ...(await orig<typeof import("@/lib/media/rankingViews")>()), triageQueue: vi.fn(async () => []), rankedItems: vi.fn() }));
+vi.mock("@/app/(app)/media/[type]/rank/TriageClient", () => ({ default: (p: any) => ((seen.triage = p), <div>triage client</div>) }));
+vi.mock("@/app/(app)/media/[type]/rank/compare/MediaCompareClient", () => ({ default: (p: any) => ((seen.compare = p), <div>compare client</div>) }));
+vi.mock("@/app/(app)/media/[type]/rank/list/RankingListClient", () => ({ default: (p: any) => ((seen.list = p), <div>ranking list client</div>) }));
+vi.mock("@/lib/db", () => ({ prisma: { mediaItem: { count: vi.fn(), findMany: vi.fn() }, mediaRankingEntry: { count: vi.fn(), findMany: vi.fn() } } }));
+vi.mock("@/lib/media/ownership", async (orig) => ({ ...(await orig<typeof import("@/lib/media/ownership")>()), householdOwnership: vi.fn(async () => new Map()) }));
+vi.mock("@/lib/media/ownershipImport", () => ({ recentImports: vi.fn(async () => [{ id: "i1" }]) }));
+vi.mock("@/app/(app)/media/[type]/import-export/ImportExportClient", () => ({ default: (p: any) => ((seen.importExport = p), <div>import export client</div>) }));
+const seen: Record<string, any> = {};
+vi.mock("@/app/(app)/media/[type]/catalog/CatalogClient", () => ({ default: (p: any) => ((seen.catalog = p), <div>catalog client</div>) }));
 
 import { pageMediaMember } from "@/lib/media/access";
+import { householdOwnership } from "@/lib/media/ownership";
+import { recentImports } from "@/lib/media/ownershipImport";
+import { prisma } from "@/lib/db";
 import MediaLayout from "@/app/(app)/media/layout";
 import MediaPage from "@/app/(app)/media/page";
 import MediaWelcomePage from "@/app/(app)/media/welcome/page";
@@ -21,6 +35,10 @@ import MediaTypeLayout from "@/app/(app)/media/[type]/layout";
 import MediaTypePage from "@/app/(app)/media/[type]/page";
 import MediaCatalogPage from "@/app/(app)/media/[type]/catalog/page";
 import MediaRankPage from "@/app/(app)/media/[type]/rank/page";
+import MediaComparePage from "@/app/(app)/media/[type]/rank/compare/page";
+import MediaRankingListPage from "@/app/(app)/media/[type]/rank/list/page";
+import { tierCounts } from "@/lib/media/ranking";
+import { rankedItems, triageQueue } from "@/lib/media/rankingViews";
 import MediaListsPage from "@/app/(app)/media/[type]/lists/page";
 import MediaImportExportPage from "@/app/(app)/media/[type]/import-export/page";
 
@@ -49,19 +67,80 @@ describe("Media pages", () => {
     expect(screen.getByRole("link", { name: "Start ranking movies" })).toHaveAttribute("href", "/media/movies/rank");
   });
 
-  it("a category's layout shows its sections; an unknown category is a 404", async () => {
+  it("a category's layout shows its sections and the sources' credit; an unknown category is a 404", async () => {
     render(await MediaTypeLayout({ children: <p>body</p>, params: movies() }));
     expect(screen.getByRole("link", { name: "Catalog" })).toHaveAttribute("href", "/media/movies/catalog");
     expect(screen.getByText("body")).toBeInTheDocument();
+    expect(screen.getByText(/This product uses the TMDB API but is not endorsed or certified by TMDB/)).toBeInTheDocument();
     await expect(MediaTypeLayout({ children: null, params: Promise.resolve({ type: "tv" }) })).rejects.toThrow("NOT_FOUND");
   });
 
-  it.each([
-    ["Catalog", MediaCatalogPage],
-    ["Rank", MediaRankPage],
-    ["My lists", MediaListsPage],
-    ["Import/Export", MediaImportExportPage],
-  ])("%s has a page for movies, and is a 404 for an unknown category", async (title, Page) => {
+  const row = { id: "m1", title: "Heat", year: 1995, posterPath: null, runtimeMin: null, genres: [], tmdbId: 949, imdbId: "tt0113277", catalogRank: 1, referenceScore: 88, rtCriticScore: 88, metascore: null, imdbRating: null };
+
+  it("the catalog shows one page of the category's catalog, filtered and sorted from the address, with the household's ownership", async () => {
+    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(5).mockResolvedValueOnce(3000);
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([row] as any);
+    vi.mocked(householdOwnership).mockResolvedValueOnce(new Map([["m1", { ownedOn: ["DISC"] } as any]]));
+    render(await MediaCatalogPage({ params: movies(), searchParams: Promise.resolve({ q: "heat", sort: "score", page: "2" }) }));
+    const where = { type: "MOVIE", retiredAt: null, title: { contains: "heat", mode: "insensitive" } };
+    expect(vi.mocked(prisma.mediaItem.count).mock.calls.map((c) => c[0]!.where)).toEqual([where, { type: "MOVIE", retiredAt: null }]);
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]).toMatchObject({ where, skip: 48, take: 48 });
+    expect(seen.catalog).toMatchObject({ type: "MOVIE", slug: "movies", total: 5, catalogSize: 3000, items: [row] });
+    expect(seen.catalog.query).toMatchObject({ q: "heat", sort: "score", page: 2 });
+    expect(householdOwnership).toHaveBeenCalledWith("h1", ["m1"]);
+    expect(seen.catalog.ownership).toEqual({ m1: { ownedOn: ["DISC"] } });
+    await expect(MediaCatalogPage({ params: Promise.resolve({ type: "nope" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("sorting by my rank pages through the person's ranking, filtered the same way", async () => {
+    vi.mocked(prisma.mediaRankingEntry.count).mockResolvedValue(70);
+    vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([{ item: row }] as any);
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(3000);
+    render(await MediaCatalogPage({ params: movies(), searchParams: Promise.resolve({ sort: "mine", page: "2" }) }));
+    const where = { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: { in: ["LOVE", "LIKE", "OKAY"] }, item: { type: "MOVIE", retiredAt: null } };
+    expect(prisma.mediaRankingEntry.count).toHaveBeenCalledWith({ where });
+    expect(vi.mocked(prisma.mediaRankingEntry.findMany).mock.calls[0][0]).toMatchObject({ where, orderBy: [{ position: "asc" }, { createdAt: "asc" }], skip: 48, take: 48 });
+    expect(prisma.mediaItem.findMany).not.toHaveBeenCalled();
+    expect(seen.catalog).toMatchObject({ total: 70, catalogSize: 3000, items: [row] });
+  });
+
+  it("Import/Export shows the household's recent imports", async () => {
+    render(await MediaImportExportPage({ params: movies() }));
+    expect(recentImports).toHaveBeenCalledWith("h1", expect.objectContaining({ type: "MOVIE" }));
+    expect(seen.importExport).toEqual({ type: "MOVIE", slug: "movies", history: [{ id: "i1" }] });
+    await expect(MediaImportExportPage({ params: Promise.resolve({ type: "nope" }) })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("Rank opens triage on the person's not-sorted movies, or the tier in the address", async () => {
+    render(await MediaRankPage({ params: movies(), searchParams: Promise.resolve({}) }));
+    expect(tierCounts).toHaveBeenCalledWith("u1", expect.objectContaining({ type: "MOVIE" }));
+    expect(triageQueue).toHaveBeenCalledWith("u1", "h1", expect.objectContaining({ type: "MOVIE" }), "NEW");
+    expect(seen.triage).toMatchObject({ type: "MOVIE", slug: "movies", filter: "NEW", counts: { LOVE: 1, UNSORTED: 9 }, initialQueue: [] });
+    expect(screen.getByRole("link", { name: "Sort" })).toBeInTheDocument();
+    render(await MediaRankPage({ params: movies(), searchParams: Promise.resolve({ filter: "LIKE" }) }));
+    expect(seen.triage.filter).toBe("LIKE");
+    await expect(MediaRankPage({ params: Promise.resolve({ type: "nope" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("Compare and My ranking get the person's ranking, with only what their cards and rows need", async () => {
+    const ranked = { id: "m1", title: "Heat", year: 1995, posterPath: "/h.jpg", runtimeMin: 170, genres: ["Crime"], tmdbId: 949, imdbId: "tt0113277", catalogRank: 1, referenceScore: 88, rtCriticScore: 88, metascore: 76, imdbRating: 8.3, tier: "LOVE", rank: 1, rating: 1524, comparisonCount: 2, owned: { ownedOn: ["DISC"], bestFormat: "DVD" } };
+    vi.mocked(rankedItems).mockResolvedValue([ranked] as any);
+    render(await MediaComparePage({ params: movies() }));
+    expect(rankedItems).toHaveBeenCalledWith("u1", "h1", expect.objectContaining({ type: "MOVIE" }));
+    expect(seen.compare).toEqual({
+      type: "MOVIE",
+      slug: "movies",
+      items: [{ id: "m1", text: "Heat", detail: null, rating: 1524, comparisonCount: 2, rank: 1, year: 1995, posterPath: "/h.jpg", rtCriticScore: 88, metascore: 76, imdbRating: 8.3, owned: { ownedOn: ["DISC"], bestFormat: "DVD" } }],
+    });
+    render(await MediaRankingListPage({ params: movies() }));
+    expect(seen.list).toEqual({
+      type: "MOVIE",
+      slug: "movies",
+      items: [{ id: "m1", title: "Heat", year: 1995, posterPath: "/h.jpg", tier: "LOVE", rtCriticScore: 88, metascore: 76, imdbRating: 8.3, owned: { ownedOn: ["DISC"], bestFormat: "DVD" } }],
+    });
+  });
+
+  it.each([["My lists", MediaListsPage]])("%s has a page for movies, and is a 404 for an unknown category", async (title, Page) => {
     render(await Page({ params: movies() }));
     expect(screen.getByRole("heading", { name: `Movies: ${title}` })).toBeInTheDocument();
     await expect(Page({ params: Promise.resolve({ type: "nope" }) })).rejects.toThrow("NOT_FOUND");

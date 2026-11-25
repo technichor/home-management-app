@@ -151,8 +151,11 @@ test("birthdays and important dates come from contacts, read-only, and link to t
     await expect(page.getByRole("heading", { name: new RegExp(first) })).toBeVisible();
   }
   const bday = async (p: Page, year: string) => {
-    await p.getByRole("combobox", { name: "Birthday month" }).click();
-    await p.locator(`.ant-select-item-option[title="${["January","February","March","April","May","June","July","August","September","October","November","December"][d.getMonth()]}"]`).click();
+    // By keyboard: the dropdown only renders the months that fit, so a late month (November) isn't there to click.
+    const month = p.getByRole("combobox", { name: "Birthday month" });
+    await month.click();
+    for (let i = 0; i < d.getMonth(); i++) await month.press("ArrowDown");
+    await month.press("Enter");
     await p.getByLabel("Birthday day").fill(String(d.getDate()));
     if (year) await p.getByLabel("Birthday year").fill(year);
   };
