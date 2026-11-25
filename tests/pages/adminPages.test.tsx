@@ -21,11 +21,15 @@ const seen: Record<string, any> = {};
 vi.mock("@/components/AdminUsersTable", () => ({ default: (p: any) => ((seen.table = p), <div>users table</div>) }));
 vi.mock("@/components/AdminEmailPanel", () => ({ default: (p: any) => ((seen.email = p), <div>email panel</div>) }));
 vi.mock("@/components/AdminUserActions", () => ({ default: (p: any) => ((seen.actions = p), <div>user actions</div>) }));
+vi.mock("@/components/AdminMediaCatalog", () => ({ default: (p: any) => ((seen.media = p), <div>media catalog</div>) }));
+vi.mock("@/lib/media/catalog", () => ({ catalogStatus: vi.fn(async () => ({ active: 3000 })) }));
 
 import AdminLayout from "@/app/admin/layout";
 import AdminPage from "@/app/admin/page";
 import AdminEmailPage from "@/app/admin/email/page";
 import AdminUserPage from "@/app/admin/users/[id]/page";
+import AdminMediaPage from "@/app/admin/media/page";
+import { catalogStatus } from "@/lib/media/catalog";
 import { prisma } from "@/lib/db";
 import { pageSuperuser } from "@/lib/auth";
 
@@ -66,9 +70,21 @@ describe("AdminLayout", () => {
     expect(screen.getByText("Admin")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/admin");
     expect(screen.getByRole("link", { name: "Email" })).toHaveAttribute("href", "/admin/email");
+    expect(screen.getByRole("link", { name: "Media" })).toHaveAttribute("href", "/admin/media");
     expect(screen.getByRole("link", { name: "Back to the app" })).toHaveAttribute("href", "/home");
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
     expect(screen.getByText("page body")).toBeInTheDocument();
+  });
+});
+
+describe("AdminMediaPage", () => {
+  it("shows each category's catalog upkeep, for superusers only", async () => {
+    render(await AdminMediaPage());
+    expect(pageSuperuser).toHaveBeenCalled();
+    expect(catalogStatus).toHaveBeenCalledWith(expect.objectContaining({ type: "MOVIE" }));
+    expect(seen.media).toEqual({ slug: "movies", label: "Movies", singular: "movie", plural: "movies", status: { active: 3000 } });
+    vi.mocked(pageSuperuser).mockRejectedValueOnce(new Error("NOT_FOUND"));
+    await expect(AdminMediaPage()).rejects.toThrow("NOT_FOUND");
   });
 });
 

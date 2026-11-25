@@ -35,8 +35,11 @@ export type MediaTypeDef = {
   referenceScore: (item: ScoredItem) => number | null;
   /** Exported file names start with this (`<stem>-ranking-YYYY-MM-DD.csv`). */
   fileStem: string;
-  /** Where an item's page is at its source, for the details drawer. */
+  /** Where an item's page is at its source, for the details drawer, and the source's name there. */
   sourceUrl: (externalId: number) => string;
+  sourceName: string;
+  /** The attribution the sources ask for, shown under every page of the category. */
+  credit: string;
 };
 
 /** The first available of RT critic score, Metascore, IMDb rating × 10, TMDB average × 10. */
@@ -65,6 +68,8 @@ export const MEDIA_TYPES: readonly MediaTypeDef[] = [
     referenceScore: criticScore,
     fileStem: "domata-movies",
     sourceUrl: (id) => `https://www.themoviedb.org/movie/${id}`,
+    sourceName: "TMDB",
+    credit: "Movie details and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Critic scores from OMDb.",
   },
 ];
 

@@ -1,14 +1,11 @@
+import { pageMediaMember } from "@/lib/media/access";
 import { pageMediaType } from "@/lib/media/pageType";
+import { recentImports } from "@/lib/media/ownershipImport";
+import ImportExportClient from "./ImportExportClient";
 
-// A placeholder until this section is built (docs/domains/media.md, build plan).
+/** Household ownership by file: import (with a preview first), the exports, and the history of imports. */
 export default async function MediaImportExportPage({ params }: { params: Promise<{ type: string }> }) {
   const def = await pageMediaType(params);
-  return (
-    <div className="media-section">
-      <h2>
-        {def.label}: Import/Export
-      </h2>
-      <p className="muted">{`Importing and exporting household ownership will be here.`}</p>
-    </div>
-  );
+  const me = await pageMediaMember();
+  return <ImportExportClient type={def.type} slug={def.slug} history={await recentImports(me.householdId, def)} />;
 }

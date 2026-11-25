@@ -275,3 +275,27 @@ export function dayLabelIn(timeZone: string, now: Date = new Date()): string {
   );
   return `${parts.weekday} ${parts.month} ${parts.day}`;
 }
+
+/**
+ * Put movies straight into the shared catalog for a test, with critic scores. They sort before any seeded movie
+ * (negative catalog ranks), and are marked as added by hand so a catalog seed never removes them. Idempotent.
+ */
+export async function seedCatalogMovies(movies: { tmdbId: number; title: string; year: number; score: number; rank: number }[]) {
+  const prisma = new PrismaClient();
+  try {
+    for (const m of movies) {
+      // Marked as already asked of OMDb, so another test's critic-score backfill leaves their scores alone.
+      const data = { title: m.title, year: m.year, rtCriticScore: m.score, referenceScore: m.score, catalogRank: m.rank, addedManually: true, retiredAt: null, ratingsFetchedAt: new Date() };
+      await prisma.mediaItem.upsert({ where: { type_tmdbId: { type: "MOVIE", tmdbId: m.tmdbId } }, create: { type: "MOVIE", tmdbId: m.tmdbId, imdbId: `tt${m.tmdbId}`, ...data }, update: data });
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** Turn Media on for the signed-in person, from the Account page. */
+export async function turnOnMedia(page: Page) {
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Turn on Media" }).click();
+  await expect(page).toHaveURL(/\/media\/welcome$/);
+}
