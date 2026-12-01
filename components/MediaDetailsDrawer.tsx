@@ -9,7 +9,7 @@ import MediaOwnershipControl from "@/components/MediaOwnershipControl";
 import MediaAddToList from "@/components/MediaAddToList";
 import { runtimeLabel, type MediaCard } from "@/lib/media/items";
 import type { OwnershipView } from "@/lib/media/ownership";
-import { TIER_LABELS } from "@/lib/media/ranking";
+import { TIER_LABELS } from "@/lib/media/tiers";
 import { mediaTypeDef } from "@/lib/media/types";
 import { itemDetailsAction } from "@/app/(app)/media/actions";
 

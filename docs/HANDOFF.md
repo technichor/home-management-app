@@ -82,7 +82,7 @@ The app lives at **https://domata.app** (registered at Vercel; DNS is Vercel's; 
 /accounts               account directory; /new; /[id]; /[id]/edit
 /documents              the overview (category cards, suggestions, Whose filter, search, Dismissed); /new (pre-fill: ?type= &contact= &item= &account= &category= &returnTo=); /[id]; /[id]/edit
 /meals                  week planner (?week=); /library (+ /new, /[id], /[id]/edit); /shopping (the shopping list)
-/media                  MEDIA, opt-in per person (Account page): /welcome; /[type] (movies) with /catalog, /rank (+ /compare, /list, /export), /lists, /import-export (+ /ownership, the export). See docs/domains/media.md
+/media                  MEDIA, opt-in per person (Account page): /welcome; /[type] (movies) with /catalog, /rank (the ranking board; + /sort triage, /compare Fine-tune, /export; /list redirects), /lists, /import-export (+ /ownership, the export). See docs/domains/media.md
 /lists/[id]/export             any list (every kind) as CSV, for anyone who can see it
 ```
 

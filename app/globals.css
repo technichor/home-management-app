@@ -2196,15 +2196,19 @@ a.brief-row:hover {
   font-size: 20px;
   font-weight: 600;
 }
+/* Love it, Like it, It's fine on one row; Not for me and Haven't seen it, half each, below. */
 .media-triage-answers {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   width: 100%;
   margin-top: 8px;
 }
-.media-triage-answers > :last-child {
-  grid-column: 1 / -1;
+.media-triage-answers > * {
+  grid-column: span 2;
+}
+.media-triage-answers > :nth-child(n + 4) {
+  grid-column: span 3;
 }
 .media-triage-answers kbd {
   font-size: 11px;
@@ -2270,6 +2274,63 @@ a.brief-row:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The ranking board: compact rows (20+ in sight on a laptop), tier headers, picked and found rows. */
+.media-board {
+  height: max(420px, calc(100vh - 205px));
+  outline: none;
+}
+.media-board:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.media-board .media-ranking-row {
+  padding: 0 8px;
+  gap: 8px;
+  font-size: 13px;
+  cursor: default;
+  user-select: none;
+}
+.media-board .media-ranking-row[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.media-board .media-ranking-row[data-highlight] {
+  animation: media-board-found 2s ease-out;
+}
+@keyframes media-board-found {
+  from {
+    box-shadow: inset 4px 0 0 var(--accent);
+    background: var(--accent-soft);
+  }
+}
+.media-board .media-ranking-handle {
+  padding: 2px;
+}
+.media-board .media-ranking-rank {
+  width: 32px;
+}
+.media-board .media-poster {
+  flex: none;
+  border-radius: 2px;
+}
+.media-board .media-poster-empty {
+  font-size: 0;
+}
+.media-board-header {
+  background: var(--hover);
+  font-weight: 600;
+  z-index: 1;
+}
+.media-board-toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.media-board-status {
+  min-height: 24px;
+  font-size: 13px;
 }
 @media (max-width: 600px) {
   .media-ranking-tier {

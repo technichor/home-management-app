@@ -7,27 +7,28 @@ import type { MediaTier, MediaType } from "@prisma/client";
 import MediaPoster from "@/components/MediaPoster";
 import MediaOwnershipBadge from "@/components/MediaOwnershipBadge";
 import { criticLabel } from "@/lib/media/items";
-import { TIER_LABELS } from "@/lib/media/ranking";
+import { isActiveTier, TIER_LABELS, type AnswerTier } from "@/lib/media/tiers";
 import type { TriageCard, TriageFilter } from "@/lib/media/rankingViews";
 import { mediaTypeDef } from "@/lib/media/types";
 import { triageAction, triageQueueAction } from "@/app/(app)/media/actions";
 
-const ANSWERS: { tier: MediaTier; key: string; label: string }[] = [
-  { tier: "LOVE", key: "1", label: "Love it" },
-  { tier: "LIKE", key: "2", label: "Like it" },
-  { tier: "OKAY", key: "3", label: "It's fine" },
-  { tier: "SKIP", key: "0", label: "Haven't seen / not for me" },
+const ANSWERS: { tier: AnswerTier; key: string }[] = [
+  { tier: "LOVE", key: "1" },
+  { tier: "LIKE", key: "2" },
+  { tier: "OKAY", key: "3" },
+  { tier: "NOT_FOR_ME", key: "4" },
+  { tier: "NOT_SEEN", key: "0" },
 ];
 
-const FILTER_LABELS: Record<TriageFilter, string> = { NEW: "Not sorted", LOVE: "Love it", LIKE: "Like it", OKAY: "It's fine", SKIP: "Skipped" };
-const FILTER_COUNT: Record<TriageFilter, MediaTier> = { NEW: "UNSORTED", LOVE: "LOVE", LIKE: "LIKE", OKAY: "OKAY", SKIP: "SKIP" };
+const FILTER_LABELS: Record<TriageFilter, string> = { NEW: "Not sorted", LOVE: "Love it", LIKE: "Like it", OKAY: "It's fine", NOT_FOR_ME: "Not for me", NOT_SEEN: "Haven't seen" };
+const countOf = (filter: TriageFilter): MediaTier => (filter === "NEW" ? "UNSORTED" : filter);
 
 /** Fetch more when this few are left. */
 const REFILL_AT = 10;
 
 /**
  * Triage: one item at a time, most voted first. Each answer is saved at once (and places the item in the ranking);
- * Undo takes the last answer back. Keys 1, 2, 3 and 0 answer.
+ * Undo takes the last answer back. Keys 1, 2, 3, 4 and 0 answer.
  */
 export default function TriageClient({
   type,
@@ -121,8 +122,8 @@ export default function TriageClient({
       <Segmented<TriageFilter>
         aria-label="Show"
         value={filter}
-        onChange={(f) => router.push(f === "NEW" ? `/media/${slug}/rank` : `/media/${slug}/rank?filter=${f}`)}
-        options={(Object.keys(FILTER_LABELS) as TriageFilter[]).map((f) => ({ value: f, label: `${FILTER_LABELS[f]} (${counts[FILTER_COUNT[f]].toLocaleString("en-US")})` }))}
+        onChange={(f) => router.push(f === "NEW" ? `/media/${slug}/rank/sort` : `/media/${slug}/rank/sort?filter=${f}`)}
+        options={(Object.keys(FILTER_LABELS) as TriageFilter[]).map((f) => ({ value: f, label: `${FILTER_LABELS[f]} (${counts[countOf(f)].toLocaleString("en-US")})` }))}
       />
 
       {current ? (
@@ -137,8 +138,8 @@ export default function TriageClient({
           {current.tier && current.tier !== "UNSORTED" && <Tag>Now: {TIER_LABELS[current.tier]}</Tag>}
           <div className="media-triage-answers">
             {ANSWERS.map((a) => (
-              <Button key={a.tier} type={a.tier === "SKIP" ? "default" : "primary"} ghost={a.tier !== "SKIP" && a.tier !== "LOVE"} disabled={busy} onClick={() => answer(a.tier)}>
-                {a.label} <kbd>{a.key}</kbd>
+              <Button key={a.tier} type={isActiveTier(a.tier) ? "primary" : "default"} ghost={a.tier === "LIKE" || a.tier === "OKAY"} disabled={busy} onClick={() => answer(a.tier)}>
+                {TIER_LABELS[a.tier]} <kbd>{a.key}</kbd>
               </Button>
             ))}
           </div>

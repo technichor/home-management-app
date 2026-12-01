@@ -82,13 +82,15 @@ test("media lists: add from the catalog, follow the ranking or keep their own or
   await expect.poll(() => rows(page)).toEqual(["List Bravo", "List Charlie", "List Alpha"]);
 });
 
-test("Save top N as a list from My ranking", async ({ page }) => {
+test("Save top N as a list from the ranking board", async ({ page }) => {
   await seedCatalogMovies(MOVIES);
   const { email } = await newOwner(page, "mtop", "The Toppers");
   await turnOnMedia(page);
   await seedRanking(email, [900203, 900201, 900202]);
+  // (The old My ranking address goes to the board.)
   await page.goto("/media/movies/rank/list");
-  await page.getByText("Top N").click();
+  await expect(page).toHaveURL(/\/media\/movies\/rank$/);
+  await page.getByText("Top 100").click();
   await page.getByRole("spinbutton", { name: "How many" }).fill("2");
   await page.getByRole("button", { name: "Save as list" }).click();
   await expect(page).toHaveURL(/\/lists\/[a-z0-9]+$/);

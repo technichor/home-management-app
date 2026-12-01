@@ -4,7 +4,7 @@ import { pageMediaType } from "@/lib/media/pageType";
 import { CATALOG_PAGE_SIZE, catalogOrderBy, catalogWhere, parseCatalogQuery } from "@/lib/media/catalogQuery";
 import { MEDIA_CARD_SELECT, toMediaCard } from "@/lib/media/items";
 import { householdOwnership } from "@/lib/media/ownership";
-import { ACTIVE_TIERS } from "@/lib/media/ranking";
+import { ACTIVE_TIERS } from "@/lib/media/tiers";
 import CatalogClient from "./CatalogClient";
 
 /**
