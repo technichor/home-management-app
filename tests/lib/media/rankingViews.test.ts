@@ -14,7 +14,9 @@ beforeEach(() => vi.resetAllMocks());
 describe("parseTriageFilter", () => {
   it("reads a known filter, and starts on not-sorted otherwise", () => {
     expect(parseTriageFilter("LOVE")).toBe("LOVE");
-    expect(parseTriageFilter("SKIP")).toBe("SKIP");
+    expect(parseTriageFilter("NOT_FOR_ME")).toBe("NOT_FOR_ME");
+    expect(parseTriageFilter("NOT_SEEN")).toBe("NOT_SEEN");
+    expect(parseTriageFilter("SKIP")).toBe("NEW");
     expect(parseTriageFilter("UNSORTED")).toBe("NEW");
     expect(parseTriageFilter(undefined)).toBe("NEW");
   });
@@ -42,20 +44,26 @@ describe("triageQueue", () => {
     expect(await triageQueue("u1", "h1", movies, "LOVE")).toEqual([{ ...card, tier: "LOVE", owned: { ownedOn: ["DISC"], bestFormat: "DVD" } }]);
     expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]!.where).toMatchObject({
       id: { notIn: [] },
-      rankingEntries: { some: { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: "LOVE" } },
+      rankingEntries: { some: { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: { in: ["LOVE"] } } },
     });
+  });
+
+  it("Haven't seen includes the old combined answer", async () => {
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([]);
+    await triageQueue("u1", "h1", movies, "NOT_SEEN");
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]!.where).toMatchObject({ rankingEntries: { some: { tier: { in: ["NOT_SEEN", "SKIP"] } } } });
   });
 });
 
 describe("rankedItems", () => {
-  it("the person's active ranking of the category in order, ranked from 1", async () => {
+  it("the person's active ranking of the category in order, in bands, ranked from 1, with each entry's id", async () => {
     vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([
-      { tier: "LOVE", rating: 1524, comparisonCount: 3, item: { ...card, ownerships: [{ ownedOn: ["APPLE_TV"], bestFormat: "DIGITAL" }] } },
-      { tier: "OKAY", rating: 1500, comparisonCount: 0, item: { ...card, id: "m2", ownerships: [] } },
+      { id: "e2", tier: "OKAY", rating: 1500, comparisonCount: 0, item: { ...card, id: "m2", ownerships: [] } },
+      { id: "e1", tier: "LOVE", rating: 1524, comparisonCount: 3, item: { ...card, ownerships: [{ ownedOn: ["APPLE_TV"], bestFormat: "DIGITAL" }] } },
     ] as any);
     expect(await rankedItems("u1", "h1", movies)).toEqual([
-      { ...card, tier: "LOVE", rank: 1, rating: 1524, comparisonCount: 3, owned: { ownedOn: ["APPLE_TV"], bestFormat: "DIGITAL" } },
-      { ...card, id: "m2", tier: "OKAY", rank: 2, rating: 1500, comparisonCount: 0, owned: null },
+      { ...card, entryId: "e1", tier: "LOVE", rank: 1, rating: 1524, comparisonCount: 3, owned: { ownedOn: ["APPLE_TV"], bestFormat: "DIGITAL" } },
+      { ...card, id: "m2", entryId: "e2", tier: "OKAY", rank: 2, rating: 1500, comparisonCount: 0, owned: null },
     ]);
     expect(vi.mocked(prisma.mediaRankingEntry.findMany).mock.calls[0][0]).toMatchObject({
       where: { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: { in: ["LOVE", "LIKE", "OKAY"] } },

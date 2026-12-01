@@ -176,10 +176,10 @@ describe("CatalogClient", () => {
   });
 
   it("a tier without a rank, and details that couldn't load, show what they can", async () => {
-    vi.mocked(itemDetailsAction).mockResolvedValueOnce({ ok: true, tier: "SKIP", rank: null, lastChange: null, lists: [] });
+    vi.mocked(itemDetailsAction).mockResolvedValueOnce({ ok: true, tier: "NOT_FOR_ME", rank: null, lastChange: null, lists: [] });
     const { unmount } = setup();
     await userEvent.click(screen.getByRole("button", { name: /^Heat(?!:)/ }));
-    expect(await screen.findByText("Haven't seen / not for me")).toBeInTheDocument();
+    expect(await screen.findByText("Not for me")).toBeInTheDocument();
     unmount();
     vi.mocked(itemDetailsAction).mockResolvedValueOnce({ ok: false, error: "x" });
     setup();

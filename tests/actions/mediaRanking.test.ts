@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/media/access", () => ({ requireMediaMember: vi.fn() }));
-vi.mock("@/lib/media/ranking", () => ({ triageItem: vi.fn(), recordComparison: vi.fn(), reorderRanking: vi.fn(), rebuildFromTiers: vi.fn() }));
+vi.mock("@/lib/media/ranking", () => ({ triageItem: vi.fn(), recordComparison: vi.fn(), moveRankingEntries: vi.fn(), restoreRankingEntries: vi.fn(), rebuildFromTiers: vi.fn() }));
 vi.mock("@/lib/media/rankingViews", async (orig) => ({ ...(await orig<typeof import("@/lib/media/rankingViews")>()), triageQueue: vi.fn() }));
 
 import { revalidatePath } from "next/cache";
@@ -10,7 +10,7 @@ import { requireMediaMember } from "@/lib/media/access";
 import * as ranking from "@/lib/media/ranking";
 import { triageQueue } from "@/lib/media/rankingViews";
 import { UserError } from "@/lib/actionResult";
-import { compareAction, rebuildRankingAction, reorderRankingAction, triageAction, triageQueueAction } from "@/app/(app)/media/actions";
+import { compareAction, moveRankingEntriesAction, rebuildRankingAction, restoreRankingEntriesAction, triageAction, triageQueueAction } from "@/app/(app)/media/actions";
 
 const movies = expect.objectContaining({ type: "MOVIE" });
 
@@ -24,7 +24,8 @@ describe("media ranking actions", () => {
     ["triageAction", () => triageAction("movies", "m1", "LOVE")],
     ["triageQueueAction", () => triageQueueAction("movies", "NEW", [])],
     ["compareAction", () => compareAction("movies", "a", "b", "A")],
-    ["reorderRankingAction", () => reorderRankingAction("movies", ["a"])],
+    ["moveRankingEntriesAction", () => moveRankingEntriesAction("movies", ["e1"], 0, "LOVE", 1)],
+    ["restoreRankingEntriesAction", () => restoreRankingEntriesAction("movies", [{ entryId: "e1", position: 0, tier: "LOVE" }], 1)],
     ["rebuildRankingAction", () => rebuildRankingAction("movies")],
   ])("%s refuses someone without Media, changing nothing", async (_name, call) => {
     vi.mocked(requireMediaMember).mockRejectedValue(new Error("Media is turned off for you"));
@@ -47,19 +48,25 @@ describe("media ranking actions", () => {
     expect(triageQueue).toHaveBeenLastCalledWith("u1", "h1", movies, "NEW", []);
   });
 
-  it("records a comparison, saves a dragged order, and rebuilds, each for the signed-in person", async () => {
+  it("records a comparison, moves, undoes and rebuilds, each in the signed-in person's own ranking", async () => {
     vi.mocked(ranking.recordComparison).mockResolvedValue({ a: 1516, b: 1484 });
     expect(await compareAction("movies", "a", "b", "A")).toEqual({ ok: true, a: 1516, b: 1484 });
     expect(ranking.recordComparison).toHaveBeenCalledWith("u1", movies, "a", "b", "A");
-    expect(await reorderRankingAction("movies", ["b", "a"])).toEqual({ ok: true });
-    expect(ranking.reorderRanking).toHaveBeenCalledWith("u1", movies, ["b", "a"]);
+    vi.mocked(ranking.moveRankingEntries).mockResolvedValue({ version: 8 });
+    expect(await moveRankingEntriesAction("movies", ["e2", "e1"], 3, "LIKE", 7)).toEqual({ ok: true, version: 8 });
+    expect(ranking.moveRankingEntries).toHaveBeenCalledWith("u1", movies, ["e2", "e1"], 3, "LIKE", 7);
+    vi.mocked(ranking.restoreRankingEntries).mockResolvedValue({ version: 9 });
+    expect(await restoreRankingEntriesAction("movies", [{ entryId: "e1", position: 0, tier: "LOVE" }], 8)).toEqual({ ok: true, version: 9 });
+    expect(ranking.restoreRankingEntries).toHaveBeenCalledWith("u1", movies, [{ entryId: "e1", position: 0, tier: "LOVE" }], 8);
+    // The board has shown the move already: no page refresh.
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
     expect(await rebuildRankingAction("movies")).toEqual({ ok: true });
     expect(ranking.rebuildFromTiers).toHaveBeenCalledWith("u1", movies);
   });
 
   it("says why it couldn't, and refuses an unknown category", async () => {
-    vi.mocked(ranking.reorderRanking).mockRejectedValue(new UserError("Your ranking changed while you were moving things. Try again."));
-    expect(await reorderRankingAction("movies", [])).toEqual({ ok: false, error: "Your ranking changed while you were moving things. Try again." });
+    vi.mocked(ranking.moveRankingEntries).mockRejectedValue(new UserError("Your ranking changed in another window. Reload and try again."));
+    expect(await moveRankingEntriesAction("movies", ["e1"], 0, "LOVE", 1)).toEqual({ ok: false, error: "Your ranking changed in another window. Reload and try again." });
     expect(await triageAction("tv", "m1", "LOVE")).toEqual({ ok: false, error: "There's no such category" });
   });
 });

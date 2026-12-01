@@ -17,7 +17,7 @@ test("Media is off until a person turns it on, only for them, and turning it off
   await expect(page).toHaveURL(/\/media\/welcome$/);
   await expect(page.getByRole("heading", { name: "Welcome to Media" })).toBeVisible();
   await page.getByRole("link", { name: "Start ranking movies" }).click();
-  await expect(page).toHaveURL(/\/media\/movies\/rank$/);
+  await expect(page).toHaveURL(/\/media\/movies\/rank\/sort$/);
   await expect(page.locator(".sidebar").getByRole("link", { name: "Media" })).toBeVisible();
   await page.locator(".sidebar").getByRole("link", { name: "Media" }).click();
   await expect(page).toHaveURL(/\/media\/movies\/catalog$/);

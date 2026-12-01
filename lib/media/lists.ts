@@ -5,7 +5,7 @@ import { UserError } from "@/lib/actionResult";
 import { accessTo, canEditList, visibleListsWhere, type ListViewer } from "@/lib/listAccess";
 import { MEDIA_CARD_SELECT, toMediaCard, type MediaCard } from "@/lib/media/items";
 import type { Ownership } from "@/lib/media/ownership";
-import { ACTIVE_TIERS } from "@/lib/media/ranking";
+import { ACTIVE_TIERS } from "@/lib/media/tiers";
 import { rankedItems } from "@/lib/media/rankingViews";
 import type { MediaTypeDef } from "@/lib/media/types";
 import type { RowError } from "@/lib/media/csv";

@@ -11,8 +11,8 @@ export default function MediaWelcomePage() {
       <p>Media is yours alone until you share something from it. Here&apos;s what it does:</p>
       <ul>
         <li>
-          <strong>Rank</strong> {first.plural}: sort each one into Love it, Like it or It&apos;s fine, then answer &ldquo;
-          {first.rankingQuestion}&rdquo; to put them in order. Your ranking is private.
+          <strong>Rank</strong> {first.plural}: sort each one into Love it, Like it, It&apos;s fine, Not for me or Haven&apos;t
+          seen, then drag them into order on your ranking board. Your ranking is private.
         </li>
         <li>
           <strong>Lists</strong> such as &ldquo;My top 100&rdquo; or &ldquo;Movie night&rdquo;, which you can share like any other list.
@@ -22,7 +22,7 @@ export default function MediaWelcomePage() {
           household who uses Media sees the same.
         </li>
       </ul>
-      <Link href={`/media/${first.slug}/rank`}>
+      <Link href={`/media/${first.slug}/rank/sort`}>
         <Button type="primary" size="large">
           Start ranking {first.plural}
         </Button>

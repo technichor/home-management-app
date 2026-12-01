@@ -11,7 +11,7 @@ import MediaAddToList from "@/components/MediaAddToList";
 import { CATALOG_PAGE_SIZE, catalogHref, DECADES, SCORE_FLOORS, type CatalogQuery, type CatalogSort, type TierFilter } from "@/lib/media/catalogQuery";
 import { criticLabel, type MediaCard } from "@/lib/media/items";
 import type { OwnedFilter, OwnershipView, WhereFilter } from "@/lib/media/ownership";
-import { TIER_LABELS } from "@/lib/media/ranking";
+import { ANSWER_TIERS, TIER_LABELS } from "@/lib/media/tiers";
 import { FORMAT_LABELS, PLATFORM_LABELS, mediaTypeDef } from "@/lib/media/types";
 
 /**
@@ -87,7 +87,7 @@ export default function CatalogClient({
           style={{ width: 150 }}
           options={[
             { value: "", label: "Any tier" },
-            ...(["LOVE", "LIKE", "OKAY", "SKIP"] as const).map((t) => ({ value: t, label: TIER_LABELS[t] })),
+            ...ANSWER_TIERS.map((t) => ({ value: t, label: TIER_LABELS[t] })),
             { value: "NEW", label: "Not sorted yet" },
           ]}
         />

@@ -872,11 +872,15 @@ enum MediaFormat {
   DIGITAL
 }
 
-// A person's answer in triage. Only LOVE, LIKE and OKAY entries are ranked (have a position, are compared and re-sorted).
+// A person's answer in triage. Only LOVE, LIKE and OKAY entries are ranked (have a position, are compared and re-sorted),
+// and they form bands: every LOVE above every LIKE above every OKAY. SKIP is the old "Haven't seen / not for me": no
+// longer written, converted to NOT_SEEN by migration 0040, and to be dropped once that has run.
 enum MediaTier {
   LOVE
   LIKE
   OKAY
+  NOT_FOR_ME
+  NOT_SEEN
   SKIP
   UNSORTED
 }
@@ -964,6 +968,8 @@ model MediaRanking {
   userId    String
   user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   mediaType MediaType
+  // Bumped by every change to the order, so a move made from a stale screen is refused.
+  version   Int                 @default(0)
   createdAt DateTime            @default(now())
   updatedAt DateTime            @updatedAt
   entries   MediaRankingEntry[]

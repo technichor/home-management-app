@@ -22,11 +22,11 @@ export type CompareCard = CompareItem & {
 /** How many make up "Top" and "Least compared". */
 export const FOCUS_SIZE = 150;
 
-/** Which items pairs are drawn from; every answer still re-sorts the whole ranking. */
+/** Which items pairs are drawn from (Top first: it's the default); every answer re-sorts within each tier. */
 export const FOCUS_MODES: FocusMode<CompareCard>[] = [
-  { key: "all", label: "All", select: (items) => items },
-  { key: "top", label: `Top ${FOCUS_SIZE}`, select: (items) => [...items].sort((a, b) => b.rating - a.rating).slice(0, FOCUS_SIZE) },
+  { key: "top", label: `Top ${FOCUS_SIZE}`, select: (items) => [...items].sort((a, b) => a.rank - b.rank).slice(0, FOCUS_SIZE) },
   { key: "least", label: "Least compared", select: (items) => [...items].sort((a, b) => a.comparisonCount - b.comparisonCount).slice(0, FOCUS_SIZE) },
+  { key: "all", label: "All", select: (items) => items },
 ];
 
 export default function MediaCompareClient({ type, slug, items }: { type: MediaType; slug: string; items: CompareCard[] }) {
@@ -35,14 +35,14 @@ export default function MediaCompareClient({ type, slug, items }: { type: MediaT
     <CompareClient<CompareCard>
       items={items}
       compare={(a, b, outcome) => compareAction(slug, a, b, outcome)}
-      backHref={`/media/${slug}/rank/list`}
-      backLabel="See my ranking"
+      backHref={`/media/${slug}/rank`}
+      backLabel="Back to my ranking"
       question={def.rankingQuestion}
       emptyText={`Comparing needs at least two ${def.plural} you love, like or find fine. Sort some first.`}
       sortedNoun="ranking"
       keyboard
       focusModes={FOCUS_MODES}
-      dismiss={{ label: "Haven't seen this one", run: (item) => triageAction(slug, item.id, "SKIP") }}
+      dismiss={{ label: "Haven't seen this one", run: (item) => triageAction(slug, item.id, "NOT_SEEN") }}
       renderCard={(item) => (
         <span className="media-compare-card">
           <MediaPoster path={item.posterPath} title={item.text} width={140} />

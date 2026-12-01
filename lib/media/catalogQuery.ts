@@ -1,6 +1,7 @@
 import type { MediaFormat, Prisma } from "@prisma/client";
 import { OWNED_FILTERS, ownershipWhere, type OwnedFilter, type WhereFilter } from "@/lib/media/ownership";
 import type { MediaTypeDef } from "@/lib/media/types";
+import { tiersFor } from "@/lib/media/tiers";
 
 // The catalog screen's search, filters, sort and paging, read from its address (?q=&decade=&score=&tier=&owned=&where=
 // &format=&sort=&view=&page=) so a view can be bookmarked and the browser's back button works. Anything that isn't a
@@ -9,7 +10,7 @@ import type { MediaTypeDef } from "@/lib/media/types";
 export const CATALOG_PAGE_SIZE = 48;
 export const CATALOG_SORTS = ["rank", "score", "title", "mine"] as const;
 /** My tier: one of the tiers, or NEW for not sorted yet. */
-export const TIER_FILTERS = ["LOVE", "LIKE", "OKAY", "SKIP", "NEW"] as const;
+export const TIER_FILTERS = ["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN", "NEW"] as const;
 export type TierFilter = (typeof TIER_FILTERS)[number];
 export const SCORE_FLOORS = [60, 70, 80, 90] as const;
 /** The first year of each decade offered (1920s to 2020s). */
@@ -83,7 +84,7 @@ export function catalogWhere(def: MediaTypeDef, query: CatalogQuery, who: { user
   const mine = { ranking: { userId: who.userId, mediaType: def.type } };
   const and: Prisma.MediaItemWhereInput[] = ownershipWhere(def, who.householdId, query);
   if (query.tier === "NEW") and.push({ rankingEntries: { none: { ...mine, tier: { not: "UNSORTED" } } } });
-  else if (query.tier) and.push({ rankingEntries: { some: { ...mine, tier: query.tier } } });
+  else if (query.tier) and.push({ rankingEntries: { some: { ...mine, tier: { in: tiersFor(query.tier) } } } });
   return {
     type: def.type,
     retiredAt: null,

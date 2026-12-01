@@ -1,20 +1,36 @@
 import { pageMediaMember } from "@/lib/media/access";
 import { pageMediaType } from "@/lib/media/pageType";
-import { tierCounts } from "@/lib/media/ranking";
-import { parseTriageFilter, triageQueue } from "@/lib/media/rankingViews";
+import { rankingVersion } from "@/lib/media/ranking";
+import { rankedItems } from "@/lib/media/rankingViews";
 import MediaRankTabs from "@/components/MediaRankTabs";
-import TriageClient from "./TriageClient";
+import BoardClient from "./BoardClient";
 
-/** Triage: one item at a time, into Love it, Like it, It's fine or Haven't seen; or revisit one tier (?filter=). */
-export default async function MediaRankPage({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ filter?: string }> }) {
+/** The ranking board: the person's ranking in order, in tier sections, to move things around. */
+export default async function MediaBoardPage({ params }: { params: Promise<{ type: string }> }) {
   const def = await pageMediaType(params);
   const me = await pageMediaMember();
-  const filter = parseTriageFilter((await searchParams).filter);
-  const [counts, queue] = await Promise.all([tierCounts(me.id, def), triageQueue(me.id, me.householdId, def, filter)]);
+  const [ranked, version] = await Promise.all([rankedItems(me.id, me.householdId, def), rankingVersion(me.id, def)]);
   return (
     <>
       <MediaRankTabs slug={def.slug} />
-      <TriageClient key={filter} type={def.type} slug={def.slug} filter={filter} counts={counts} initialQueue={queue} />
+      <BoardClient
+        type={def.type}
+        slug={def.slug}
+        version={version}
+        // Only what the rows need.
+        items={ranked.map((r) => ({
+          id: r.entryId,
+          itemId: r.id,
+          title: r.title,
+          year: r.year,
+          posterPath: r.posterPath,
+          tier: r.tier,
+          rtCriticScore: r.rtCriticScore,
+          metascore: r.metascore,
+          imdbRating: r.imdbRating,
+          owned: r.owned,
+        }))}
+      />
     </>
   );
 }

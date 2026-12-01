@@ -9,7 +9,7 @@ let pathname = "/media/movies/rank";
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => pathname }));
 vi.mock("@/app/(app)/media/actions", () => ({ triageAction: vi.fn(), triageQueueAction: vi.fn(), compareAction: vi.fn() }));
 
-import TriageClient from "@/app/(app)/media/[type]/rank/TriageClient";
+import TriageClient from "@/app/(app)/media/[type]/rank/sort/TriageClient";
 import MediaCompareClient, { FOCUS_MODES, FOCUS_SIZE, type CompareCard } from "@/app/(app)/media/[type]/rank/compare/MediaCompareClient";
 import MediaRankTabs from "@/components/MediaRankTabs";
 import { compareAction, triageAction, triageQueueAction } from "@/app/(app)/media/actions";
@@ -23,7 +23,7 @@ const movie = (n: number, over: Partial<TriageCard> = {}): TriageCard => ({
 /** The movie triage is showing (its title line; the placeholder poster repeats the title). */
 const showing = () => document.querySelector(".media-triage-title")?.firstChild?.textContent;
 const showsMovie = (n: number) => waitFor(() => expect(showing()).toBe(`Movie ${n}`));
-const counts = { LOVE: 1, LIKE: 0, OKAY: 0, SKIP: 0, UNSORTED: 30 };
+const counts = { LOVE: 1, LIKE: 0, OKAY: 0, NOT_FOR_ME: 2, NOT_SEEN: 3, SKIP: 0, UNSORTED: 30 };
 type TriageProps = React.ComponentProps<typeof TriageClient>;
 const triage = (over: Partial<TriageProps> = {}) =>
   render(
@@ -40,12 +40,12 @@ beforeEach(() => {
 });
 
 describe("MediaRankTabs", () => {
-  it("links Sort, Compare and My ranking, marks the current one, and exports", () => {
-    pathname = "/media/movies/rank/compare";
+  it("links My ranking (the board) and Sort new, marks the current one, and exports; Fine-tune isn't a tab", () => {
+    pathname = "/media/movies/rank/sort";
     render(<MediaRankTabs slug="movies" />);
-    expect(screen.getByRole("link", { name: "Sort" })).toHaveAttribute("href", "/media/movies/rank");
-    expect(screen.getByRole("link", { name: "Compare" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "My ranking" })).toHaveAttribute("href", "/media/movies/rank/list");
+    expect(screen.getByRole("link", { name: "My ranking" })).toHaveAttribute("href", "/media/movies/rank");
+    expect(screen.getByRole("link", { name: "Sort new" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: /Compare|Fine-tune/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Export my ranking/ })).toHaveAttribute("href", "/media/movies/rank/export");
   });
 });
@@ -58,6 +58,9 @@ describe("TriageClient", () => {
     expect(screen.getByText("Blu-ray disc · Apple TV")).toBeInTheDocument();
     expect(screen.getByText("Not sorted (30)")).toBeInTheDocument();
     expect(screen.getByText("Love it (1)")).toBeInTheDocument();
+    expect(screen.getByText("Not for me (2)")).toBeInTheDocument();
+    expect(screen.getByText("Haven't seen (3)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Love it 1", "Like it 2", "It's fine 3", "Not for me 4", "Haven't seen it 0"]);
   });
 
   it("saves each answer at once, moves on, updates the counts, and can undo the last one", async () => {
@@ -77,19 +80,24 @@ describe("TriageClient", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("answers with the keys 1, 2, 3 and 0, but not while typing", async () => {
+  it("answers with the keys 1, 2, 3, 4 and 0, but not while typing", async () => {
     triage();
     fireEvent.keyDown(window, { key: "2" });
     await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", "m1", "LIKE"));
     await showsMovie(2);
     fireEvent.keyDown(window, { key: "0" });
-    await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", "m2", "SKIP"));
+    await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", "m2", "NOT_SEEN"));
     await showsMovie(3);
+    fireEvent.keyDown(window, { key: "4" });
+    await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", "m3", "NOT_FOR_ME"));
+    await showsMovie(4);
+    expect(screen.getByText("Haven't seen (4)")).toBeInTheDocument();
+    expect(screen.getByText("Not for me (3)")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "x" });
     const input = document.createElement("input");
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: "1" });
-    expect(triageAction).toHaveBeenCalledTimes(2);
+    expect(triageAction).toHaveBeenCalledTimes(3);
   });
 
   it("ignores answers while one is being saved, and keys once everything is sorted", async () => {
@@ -156,10 +164,12 @@ describe("TriageClient", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Like it/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     expect(triageAction).toHaveBeenLastCalledWith("movies", "m1", "LOVE");
-    await userEvent.click(screen.getByText(/^Skipped/));
-    expect(router.push).toHaveBeenCalledWith("/media/movies/rank?filter=SKIP");
+    await userEvent.click(screen.getByText(/^Haven't seen \(/));
+    expect(router.push).toHaveBeenCalledWith("/media/movies/rank/sort?filter=NOT_SEEN");
+    await userEvent.click(screen.getByText(/^Not for me \(/));
+    expect(router.push).toHaveBeenCalledWith("/media/movies/rank/sort?filter=NOT_FOR_ME");
     await userEvent.click(screen.getByText(/^Not sorted/));
-    expect(router.push).toHaveBeenCalledWith("/media/movies/rank");
+    expect(router.push).toHaveBeenCalledWith("/media/movies/rank/sort");
   });
 
   it("says when a tier is empty", () => {
@@ -192,23 +202,24 @@ describe("MediaCompareClient", () => {
     expect(await screen.findByText(/1 comparison made. The ranking is already re-sorted/)).toBeInTheDocument();
   });
 
-  it("'Haven't seen this one' skips the movie without recording a comparison", async () => {
+  it("'Haven't seen this one' marks the movie Haven't seen, without recording a comparison", async () => {
     vi.mocked(triageAction).mockResolvedValue({ ok: true, previous: "LIKE" });
     compare([card(1), card(2), card(3)]);
     await userEvent.click(screen.getAllByRole("button", { name: "Haven't seen this one" })[0]);
-    await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", expect.stringMatching(/^m\d$/), "SKIP"));
+    await waitFor(() => expect(triageAction).toHaveBeenCalledWith("movies", expect.stringMatching(/^m\d$/), "NOT_SEEN"));
     expect(compareAction).not.toHaveBeenCalled();
   });
 
   it("needs two ranked movies", () => {
     compare([card(1)]);
     expect(screen.getByText(/Comparing needs at least two movies you love, like or find fine/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See my ranking" })).toHaveAttribute("href", "/media/movies/rank/list");
+    expect(screen.getByRole("link", { name: "Back to my ranking" })).toHaveAttribute("href", "/media/movies/rank");
   });
 
-  it("focus modes draw from all, the top by rating, or the least compared", () => {
-    const items = Array.from({ length: FOCUS_SIZE + 10 }, (_, i) => card(i, { rating: 2000 - i, comparisonCount: i % 2 ? 9 : 0 }));
-    const [all, top, least] = FOCUS_MODES;
+  it("focus modes: Top 150 by rank first (the default), then the least compared, then all", () => {
+    const items = Array.from({ length: FOCUS_SIZE + 10 }, (_, i) => card(i, { rank: i + 1, rating: 1000 + i, comparisonCount: i % 2 ? 9 : 0 })).reverse();
+    const [top, least, all] = FOCUS_MODES;
+    expect(top.label).toBe("Top 150");
     expect(all.select(items)).toHaveLength(FOCUS_SIZE + 10);
     const topPicked = top.select(items);
     expect(topPicked).toHaveLength(FOCUS_SIZE);

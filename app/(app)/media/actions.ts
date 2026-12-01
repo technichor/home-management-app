@@ -6,12 +6,13 @@ import { prisma } from "@/lib/db";
 import { attempt, UserError } from "@/lib/actionResult";
 import type { ComparisonOutcome } from "@/lib/elo";
 import { requireMediaMember } from "@/lib/media/access";
-import { rebuildFromTiers, recordComparison, reorderRanking, triageItem } from "@/lib/media/ranking";
+import { moveRankingEntries, rebuildFromTiers, recordComparison, restoreRankingEntries, triageItem, type RestoredEntry } from "@/lib/media/ranking";
+import type { AnswerTier } from "@/lib/media/tiers";
 import { parseTriageFilter, triageQueue } from "@/lib/media/rankingViews";
 import { mediaTypeBySlug, type MediaTypeDef } from "@/lib/media/types";
 import { householdOwnership, lastOwnershipChange, setOwnership } from "@/lib/media/ownership";
 import { applyOwnershipImport, planOwnershipImport } from "@/lib/media/ownershipImport";
-import { ACTIVE_TIERS } from "@/lib/media/ranking";
+import { ACTIVE_TIERS } from "@/lib/media/tiers";
 import { visibleListsWhere } from "@/lib/listAccess";
 
 // Media's server actions. They are public endpoints: each one requires a signed-in member who has turned Media on, and
@@ -25,7 +26,7 @@ function typeOf(slug: string): MediaTypeDef {
 
 const refresh = (slug: string) => revalidatePath(`/media/${slug}`, "layout");
 
-/** Give an item a tier (Love it, Like it, It's fine, Skip, or back to Unsorted for Undo). */
+/** Give an item a tier (Love it, Like it, It's fine, Not for me, Haven't seen it, or back to Unsorted for Undo). */
 export async function triageAction(slug: string, itemId: string, tier: MediaTier) {
   const me = await requireMediaMember();
   return attempt(async () => {
@@ -53,12 +54,19 @@ export async function compareAction(slug: string, itemAId: string, itemBId: stri
   });
 }
 
-export async function reorderRankingAction(slug: string, orderedItemIds: string[]) {
+/**
+ * A move on the ranking board (see moveRankingEntries). The board has already shown it, so the page isn't refreshed;
+ * other screens read the ranking afresh when opened.
+ */
+export async function moveRankingEntriesAction(slug: string, entryIds: string[], toIndex: number | null, tier: AnswerTier, expectedVersion: number) {
   const me = await requireMediaMember();
-  return attempt(async () => {
-    await reorderRanking(me.id, typeOf(slug), orderedItemIds);
-    refresh(slug);
-  });
+  return attempt(() => moveRankingEntries(me.id, typeOf(slug), entryIds, toIndex, tier, expectedVersion));
+}
+
+/** Undo a move on the board (see restoreRankingEntries). */
+export async function restoreRankingEntriesAction(slug: string, restores: RestoredEntry[], expectedVersion: number) {
+  const me = await requireMediaMember();
+  return attempt(() => restoreRankingEntries(me.id, typeOf(slug), restores, expectedVersion));
 }
 
 export async function rebuildRankingAction(slug: string) {
