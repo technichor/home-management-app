@@ -44,14 +44,14 @@ describe("triageQueue", () => {
     expect(await triageQueue("u1", "h1", movies, "LOVE")).toEqual([{ ...card, tier: "LOVE", owned: { ownedOn: ["DISC"], bestFormat: "DVD" } }]);
     expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]!.where).toMatchObject({
       id: { notIn: [] },
-      rankingEntries: { some: { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: { in: ["LOVE"] } } },
+      rankingEntries: { some: { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: "LOVE" } },
     });
   });
 
   it("Haven't seen includes the old combined answer", async () => {
     vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([]);
     await triageQueue("u1", "h1", movies, "NOT_SEEN");
-    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]!.where).toMatchObject({ rankingEntries: { some: { tier: { in: ["NOT_SEEN", "SKIP"] } } } });
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]!.where).toMatchObject({ rankingEntries: { some: { tier: "NOT_SEEN" } } });
   });
 });
 

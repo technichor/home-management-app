@@ -60,9 +60,9 @@ describe("catalogWhere", () => {
 
   it("my tier is the viewer's own ranking; not sorted yet means no tier from them", () => {
     const mine = { ranking: { userId: "u1", mediaType: "MOVIE" } };
-    expect(catalogWhere(movies, parseCatalogQuery({ tier: "LIKE" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: { in: ["LIKE"] } } } }]);
-    expect(catalogWhere(movies, parseCatalogQuery({ tier: "NOT_FOR_ME" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: { in: ["NOT_FOR_ME"] } } } }]);
-    expect(catalogWhere(movies, parseCatalogQuery({ tier: "NOT_SEEN" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: { in: ["NOT_SEEN", "SKIP"] } } } }]);
+    expect(catalogWhere(movies, parseCatalogQuery({ tier: "LIKE" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: "LIKE" } } }]);
+    expect(catalogWhere(movies, parseCatalogQuery({ tier: "NOT_FOR_ME" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: "NOT_FOR_ME" } } }]);
+    expect(catalogWhere(movies, parseCatalogQuery({ tier: "NOT_SEEN" }, movies), who).AND).toEqual([{ rankingEntries: { some: { ...mine, tier: "NOT_SEEN" } } }]);
     expect(catalogWhere(movies, parseCatalogQuery({ tier: "NEW" }, movies), who).AND).toEqual([{ rankingEntries: { none: { ...mine, tier: { not: "UNSORTED" } } } }]);
   });
 

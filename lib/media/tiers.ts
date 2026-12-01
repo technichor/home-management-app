@@ -22,10 +22,5 @@ export const TIER_LABELS: Record<MediaTier, string> = {
   OKAY: "It's fine",
   NOT_FOR_ME: "Not for me",
   NOT_SEEN: "Haven't seen it",
-  // The old combined answer, until migration 0040 has converted it to NOT_SEEN.
-  SKIP: "Haven't seen it",
   UNSORTED: "Not sorted yet",
 };
-
-/** The tiers a filter for one answer matches: Haven't seen includes the old combined answer, until migration 0040. */
-export const tiersFor = (tier: AnswerTier): MediaTier[] => (tier === "NOT_SEEN" ? ["NOT_SEEN", "SKIP"] : [tier]);

@@ -873,15 +873,13 @@ enum MediaFormat {
 }
 
 // A person's answer in triage. Only LOVE, LIKE and OKAY entries are ranked (have a position, are compared and re-sorted),
-// and they form bands: every LOVE above every LIKE above every OKAY. SKIP is the old "Haven't seen / not for me": no
-// longer written, converted to NOT_SEEN by migration 0040, and to be dropped once that has run.
+// and they form bands: every LOVE above every LIKE above every OKAY.
 enum MediaTier {
   LOVE
   LIKE
   OKAY
   NOT_FOR_ME
   NOT_SEEN
-  SKIP
   UNSORTED
 }
 
