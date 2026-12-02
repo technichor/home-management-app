@@ -36,27 +36,21 @@ export function seedOrder<T extends Pick<OrderEntry, "tier" | "score" | "catalog
 }
 
 /**
- * Where a newly triaged item goes in an order (highest first), and its rating:
- * - among the entries of its own tier, before the first one with a lower score (ties go after), or after the last one;
+ * Where an item newly put in a tier goes in an order (highest first), and its rating:
+ * - at the bottom of its tier, after the last entry of it, so new arrivals are easy to find and move;
  * - if its tier has no entries yet, before the first entry of a lower tier, or at the end;
- * - its rating is halfway between the neighbours' (RANK_GAP above or below a lone neighbour; the default when alone).
+ * - its rating is halfway between the neighbours' (RANK_GAP above or below a lone neighbour; the default when alone),
+ *   but never above the tier's last entry, so Fine-tune's re-sort leaves it at the bottom until it's compared.
  */
-export function placement(order: OrderEntry[], tier: ActiveTier, score: number | null, catalogRank: number | null = null): { index: number; rating: number } {
-  const me = { score, catalogRank };
-  const sameTier = order.map((e, i) => ({ e, i })).filter(({ e }) => e.tier === tier);
-  let index: number;
-  if (sameTier.length > 0) {
-    const firstLower = sameTier.find(({ e }) => byScoreThenRank(me, e) < 0);
-    index = firstLower ? firstLower.i : sameTier[sameTier.length - 1].i + 1;
-  } else {
-    const firstBelow = order.findIndex((e) => tierIndex(e.tier) > tierIndex(tier));
-    index = firstBelow === -1 ? order.length : firstBelow;
-  }
+export function placement(order: Pick<OrderEntry, "tier" | "rating">[], tier: ActiveTier): { index: number; rating: number } {
+  const lastOfTier = order.findLastIndex((e) => e.tier === tier);
+  const firstBelow = order.findIndex((e) => tierIndex(e.tier) > tierIndex(tier));
+  const index = lastOfTier !== -1 ? lastOfTier + 1 : firstBelow === -1 ? order.length : firstBelow;
   const above = order[index - 1];
   const below = order[index];
   const rating =
     above && below ? (above.rating + below.rating) / 2 : above ? above.rating - RANK_GAP : below ? below.rating + RANK_GAP : DEFAULT_RATING;
-  return { index, rating };
+  return { index, rating: lastOfTier !== -1 ? Math.min(rating, order[lastOfTier].rating) : rating };
 }
 
 /**
@@ -118,7 +112,7 @@ async function activeEntries(tx: Tx, rankingId: string) {
 
 /** An item of this type in the catalog (a retired one too: it may be revisited), or a UserError. */
 async function catalogItem(tx: Tx, def: MediaTypeDef, itemId: string) {
-  const item = await tx.mediaItem.findFirst({ where: { id: itemId, type: def.type }, select: { id: true, referenceScore: true, catalogRank: true } });
+  const item = await tx.mediaItem.findFirst({ where: { id: itemId, type: def.type }, select: { id: true } });
   if (!item) throw new UserError(`That ${def.singular} isn't in the catalog`);
   return item;
 }
@@ -129,14 +123,14 @@ const keepRating = (entries: Stored[]) => {
 };
 
 /**
- * Triage one item: give it a tier. An active tier places it at once (see `placement`); Not for me, Haven't seen and
+ * Triage one item: give it a tier. An active tier places it at once, at the bottom of that tier (see `placement`); Not for me, Haven't seen and
  * Unsorted (Undo's "back to not sorted") take it out of the order, closing the gap. Returns the tier it had before
  * (null if it had none), for Undo.
  */
 export async function triageItem(userId: string, def: MediaTypeDef, itemId: string, tier: MediaTier): Promise<{ previous: MediaTier | null }> {
   if (!isAnswerTier(tier) && tier !== "UNSORTED") throw new UserError("Choose Love it, Like it, It's fine, Not for me or Haven't seen it");
   return prisma.$transaction(async (tx) => {
-    const item = await catalogItem(tx, def, itemId);
+    await catalogItem(tx, def, itemId);
     const ranking = await lockRanking(tx, userId, def);
     const existing = await tx.mediaRankingEntry.findUnique({ where: { rankingId_itemId: { rankingId: ranking.id, itemId } } });
     const previous = existing?.tier ?? null;
@@ -153,8 +147,7 @@ export async function triageItem(userId: string, def: MediaTypeDef, itemId: stri
       return { previous };
     }
 
-    const order: (OrderEntry & { id: string })[] = others.map((e) => ({ id: e.id, itemId: e.itemId, tier: e.tier, rating: e.rating, score: e.item.referenceScore, catalogRank: e.item.catalogRank }));
-    const { index, rating } = placement(order, tier, item.referenceScore, item.catalogRank);
+    const { index, rating } = placement(others, tier);
     const placed = await tx.mediaRankingEntry.upsert({
       where: { rankingId_itemId: { rankingId: ranking.id, itemId } },
       create: { rankingId: ranking.id, itemId, tier, position: index, rating },
