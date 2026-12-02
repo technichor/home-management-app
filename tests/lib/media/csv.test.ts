@@ -19,7 +19,7 @@ describe("the ranking export (format 1)", () => {
   });
 
   it("leaves tier, rating and comparisons blank where there are none (a list's item the owner hasn't ranked)", () => {
-    const csv = rankingToCSV([{ rank: 1, tmdbId: 5, imdbId: null, title: "X", year: 2000, tier: "SKIP", rating: null, comparisons: null, owned: { ownedOn: ["APPLE_TV"], bestFormat: null }, rtCriticScore: null }]);
+    const csv = rankingToCSV([{ rank: 1, tmdbId: 5, imdbId: null, title: "X", year: 2000, tier: "NOT_SEEN", rating: null, comparisons: null, owned: { ownedOn: ["APPLE_TV"], bestFormat: null }, rtCriticScore: null }]);
     expect(csv.split("\r\n")[1]).toBe("1,5,,X,2000,,,,OWNED,APPLE_TV,,");
   });
 

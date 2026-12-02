@@ -23,7 +23,7 @@ const movie = (n: number, over: Partial<TriageCard> = {}): TriageCard => ({
 /** The movie triage is showing (its title line; the placeholder poster repeats the title). */
 const showing = () => document.querySelector(".media-triage-title")?.firstChild?.textContent;
 const showsMovie = (n: number) => waitFor(() => expect(showing()).toBe(`Movie ${n}`));
-const counts = { LOVE: 1, LIKE: 0, OKAY: 0, NOT_FOR_ME: 2, NOT_SEEN: 3, SKIP: 0, UNSORTED: 30 };
+const counts = { LOVE: 1, LIKE: 0, OKAY: 0, NOT_FOR_ME: 2, NOT_SEEN: 3, UNSORTED: 30 };
 type TriageProps = React.ComponentProps<typeof TriageClient>;
 const triage = (over: Partial<TriageProps> = {}) =>
   render(

@@ -29,7 +29,7 @@ import {
   type OrderEntry,
 } from "@/lib/media/ranking";
 import { mediaTypeDef } from "@/lib/media/types";
-import { ANSWER_TIERS, isAnswerTier, tiersFor } from "@/lib/media/tiers";
+import { ANSWER_TIERS, isAnswerTier } from "@/lib/media/tiers";
 
 const movies = mediaTypeDef("MOVIE");
 const entry = (itemId: string, tier: OrderEntry["tier"], rating: number, score: number | null, catalogRank: number | null = null): OrderEntry => ({ itemId, tier, rating, score, catalogRank });
@@ -58,15 +58,13 @@ beforeEach(() => {
 describe("tiers", () => {
   it("only Love it, Like it and It's fine are ranked", () => {
     expect(ACTIVE_TIERS).toEqual(["LOVE", "LIKE", "OKAY"]);
-    expect(["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN", "SKIP", "UNSORTED"].map((t) => isActiveTier(t as never))).toEqual([true, true, true, false, false, false, false]);
+    expect(["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN", "UNSORTED"].map((t) => isActiveTier(t as never))).toEqual([true, true, true, false, false, false]);
     expect(TIER_LABELS.NOT_FOR_ME).toBe("Not for me");
     expect(TIER_LABELS.NOT_SEEN).toBe("Haven't seen it");
   });
-  it("a filter for Haven't seen also finds the old combined answer, until migration 0040", () => {
-    expect(tiersFor("NOT_SEEN")).toEqual(["NOT_SEEN", "SKIP"]);
-    expect(tiersFor("NOT_FOR_ME")).toEqual(["NOT_FOR_ME"]);
+  it("the five answers", () => {
     expect(ANSWER_TIERS).toEqual(["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN"]);
-    expect([isAnswerTier("NOT_SEEN"), isAnswerTier("SKIP"), isAnswerTier("UNSORTED")]).toEqual([true, false, false]);
+    expect([isAnswerTier("NOT_SEEN"), isAnswerTier("MEH"), isAnswerTier("UNSORTED")]).toEqual([true, false, false]);
   });
 });
 
@@ -117,8 +115,6 @@ describe("placement", () => {
 describe("triageItem", () => {
   it("refuses an unknown tier and an item that isn't in the category's catalog", async () => {
     await expect(triageItem("u1", movies, "m1", "MEH" as never)).rejects.toThrow("Choose Love it");
-    // The old combined answer is never written again.
-    await expect(triageItem("u1", movies, "m1", "SKIP")).rejects.toThrow("Choose Love it, Like it, It's fine, Not for me or Haven't seen it");
     vi.mocked(prisma.mediaItem.findFirst).mockResolvedValue(null);
     await expect(triageItem("u1", movies, "m1", "LOVE")).rejects.toThrow("That movie isn't in the catalog");
     expect(prisma.mediaItem.findFirst).toHaveBeenCalledWith({ where: { id: "m1", type: "MOVIE" }, select: { id: true, referenceScore: true, catalogRank: true } });
@@ -292,7 +288,7 @@ describe("moveRankingEntries", () => {
 
   it("refuses a place outside the tier, an unknown tier, and taking off one that isn't on the board", async () => {
     await expect(moveRankingEntries("u1", movies, ["e1"], 4, "LOVE", 4)).rejects.toThrow("That isn't a place in Love it. Reload and try again.");
-    await expect(moveRankingEntries("u1", movies, ["e1"], 0, "SKIP" as never, 4)).rejects.toThrow("Choose Love it");
+    await expect(moveRankingEntries("u1", movies, ["e1"], 0, "UNSORTED" as never, 4)).rejects.toThrow("Choose Love it");
     vi.mocked(prisma.mediaRankingEntry.count).mockResolvedValue(1);
     await expect(moveRankingEntries("u1", movies, ["e9"], null, "NOT_SEEN", 4)).rejects.toThrow("That movie isn't in your ranking");
     expect(prisma.mediaRankingEntry.updateMany).not.toHaveBeenCalled();
@@ -342,19 +338,17 @@ describe("tierCounts", () => {
       { tier: "LOVE", _count: { _all: 4 } },
       { tier: "NOT_FOR_ME", _count: { _all: 3 } },
       { tier: "NOT_SEEN", _count: { _all: 6 } },
-      { tier: "SKIP", _count: { _all: 10 } },
       { tier: "UNSORTED", _count: { _all: 2 } },
     ] as any);
     vi.mocked(prisma.mediaItem.count).mockResolvedValue(100);
-    // The old combined answer counts as Haven't seen.
-    expect(await tierCounts("u1", movies)).toEqual({ LOVE: 4, LIKE: 0, OKAY: 0, NOT_FOR_ME: 3, NOT_SEEN: 16, SKIP: 0, UNSORTED: 77 });
+    expect(await tierCounts("u1", movies)).toEqual({ LOVE: 4, LIKE: 0, OKAY: 0, NOT_FOR_ME: 3, NOT_SEEN: 6, UNSORTED: 87 });
     expect(vi.mocked(prisma.mediaRankingEntry.groupBy).mock.calls[0][0]).toMatchObject({ where: { rankingId: "r1", item: { retiredAt: null } } });
   });
 
   it("with no ranking yet, everything is unsorted", async () => {
     vi.mocked(prisma.mediaRanking.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.mediaItem.count).mockResolvedValue(3);
-    expect(await tierCounts("u1", movies)).toEqual({ LOVE: 0, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, SKIP: 0, UNSORTED: 3 });
+    expect(await tierCounts("u1", movies)).toEqual({ LOVE: 0, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, UNSORTED: 3 });
   });
 
   it("never counts below zero", async () => {

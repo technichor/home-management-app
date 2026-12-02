@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { test } from "./helpers";
 
-// Migrations 0039 (five tiers, the version, tiers as bands) and 0040 (SKIP to NOT_SEEN), run against a database of
+// Migrations 0039 (five tiers, the version, tiers as bands), 0040 (SKIP to NOT_SEEN) and 0041 (SKIP dropped), run against a database of
 // their own on the test server: every migration before them, then rankings as they were in production (an old SKIP
 // answer, tiers crossed by comparisons), then each migration in turn.
 
@@ -26,7 +26,7 @@ type Row = { id: string; tier: string; position: number | null; rating: number }
 const entries = (db: PrismaClient, rankingId: string) =>
   db.$queryRawUnsafe<Row[]>(`SELECT "id", "tier"::text AS tier, "position", "rating" FROM "MediaRankingEntry" WHERE "rankingId" = $1 ORDER BY "position" NULLS LAST, "id"`, rankingId);
 
-test("migrations 0039 and 0040: tiers become bands, then every SKIP becomes NOT_SEEN", async () => {
+test("migrations 0039-0041: tiers become bands, every SKIP becomes NOT_SEEN, then SKIP is gone", async () => {
   const url = new URL(process.env.DATABASE_URL as string);
   const name = `migration_check_${Date.now()}`;
   const admin = new PrismaClient();
@@ -91,7 +91,7 @@ test("migrations 0039 and 0040: tiers become bands, then every SKIP becomes NOT_
     // 0040: every SKIP, in every ranking, is NOT_SEEN with no position; the bands are untouched; versions bumped.
     await apply(db, "0040_media_not_seen");
     const converted = async () => {
-      expect(await db.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "MediaRankingEntry" WHERE "tier" = 'SKIP'`)).toEqual([{ n: 0 }]);
+      expect(await db.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "MediaRankingEntry" WHERE "tier"::text = 'SKIP'`)).toEqual([{ n: 0 }]);
       expect(await entries(db, "r2")).toEqual([{ id: "skip-i", tier: "NOT_SEEN", position: null, rating: 1500 }]);
       const r1 = await entries(db, "r1");
       expect(r1.map((e) => [e.id, e.tier, e.position])).toEqual([
@@ -111,6 +111,22 @@ test("migrations 0039 and 0040: tiers become bands, then every SKIP becomes NOT_
     // Run again (safe to repeat): nothing changes but the version.
     await apply(db, "0040_media_not_seen");
     await converted();
+
+    // 0041: SKIP is no longer a tier; every entry is as it was, and a new entry still starts Unsorted. The statements
+    // prepared before it on this connection that read entries (as the app's do) still work. (A statement naming the type
+    // but no table isn't re-planned, so the check of the type's values is new SQL, not the one above.)
+    await apply(db, "0041_media_drop_skip");
+    const after = await db.$queryRawUnsafe<{ t: string }[]>(`SELECT e::text AS t FROM unnest(enum_range(NULL::"MediaTier")) AS e`);
+    expect(after.map((t) => t.t)).toEqual(["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN", "UNSORTED"]);
+    await converted();
+    await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+      await tx.$executeRawUnsafe(`INSERT INTO "MediaRankingEntry" ("id", "rankingId", "itemId", "updatedAt") VALUES ('unsorted-j', 'r2', 'item-j', now())`);
+    });
+    expect((await entries(db, "r2")).map((e) => [e.id, e.tier])).toEqual([
+      ["skip-i", "NOT_SEEN"],
+      ["unsorted-j", "UNSORTED"],
+    ]);
   } finally {
     await db.$disconnect();
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

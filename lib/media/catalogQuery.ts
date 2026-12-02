@@ -1,7 +1,6 @@
 import type { MediaFormat, Prisma } from "@prisma/client";
 import { OWNED_FILTERS, ownershipWhere, type OwnedFilter, type WhereFilter } from "@/lib/media/ownership";
 import type { MediaTypeDef } from "@/lib/media/types";
-import { tiersFor } from "@/lib/media/tiers";
 
 // The catalog screen's search, filters, sort and paging, read from its address (?q=&decade=&score=&tier=&owned=&where=
 // &format=&sort=&view=&page=) so a view can be bookmarked and the browser's back button works. Anything that isn't a
@@ -84,7 +83,7 @@ export function catalogWhere(def: MediaTypeDef, query: CatalogQuery, who: { user
   const mine = { ranking: { userId: who.userId, mediaType: def.type } };
   const and: Prisma.MediaItemWhereInput[] = ownershipWhere(def, who.householdId, query);
   if (query.tier === "NEW") and.push({ rankingEntries: { none: { ...mine, tier: { not: "UNSORTED" } } } });
-  else if (query.tier) and.push({ rankingEntries: { some: { ...mine, tier: { in: tiersFor(query.tier) } } } });
+  else if (query.tier) and.push({ rankingEntries: { some: { ...mine, tier: query.tier } } });
   return {
     type: def.type,
     retiredAt: null,

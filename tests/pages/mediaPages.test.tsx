@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/media/access", () => ({ pageMediaMember: vi.fn(async () => ({ id: "u1", householdId: "h1" })) }));
-vi.mock("@/lib/media/ranking", async (orig) => ({ ...(await orig<typeof import("@/lib/media/ranking")>()), tierCounts: vi.fn(async () => ({ LOVE: 1, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, SKIP: 0, UNSORTED: 9 })), rankingVersion: vi.fn(async () => 6) }));
+vi.mock("@/lib/media/ranking", async (orig) => ({ ...(await orig<typeof import("@/lib/media/ranking")>()), tierCounts: vi.fn(async () => ({ LOVE: 1, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, UNSORTED: 9 })), rankingVersion: vi.fn(async () => 6) }));
 vi.mock("@/lib/media/rankingViews", async (orig) => ({ ...(await orig<typeof import("@/lib/media/rankingViews")>()), triageQueue: vi.fn(async () => []), rankedItems: vi.fn() }));
 vi.mock("@/app/(app)/media/[type]/rank/sort/TriageClient", () => ({ default: (p: any) => ((seen.triage = p), <div>triage client</div>) }));
 vi.mock("@/app/(app)/media/[type]/rank/compare/MediaCompareClient", () => ({ default: (p: any) => ((seen.compare = p), <div>compare client</div>) }));

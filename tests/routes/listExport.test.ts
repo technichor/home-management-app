@@ -87,7 +87,7 @@ describe("GET /lists/[id]/export, for a media list", () => {
     ] as any);
     vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([
       { itemId: "m1", tier: "LOVE", rating: 1600, comparisonCount: 4 },
-      { itemId: "m2", tier: "SKIP", rating: 1500, comparisonCount: 0 },
+      { itemId: "m2", tier: "NOT_SEEN", rating: 1500, comparisonCount: 0 },
     ] as any);
     const res = await get();
     expect(res.headers.get("Content-Disposition")).toBe('attachment; filename="movie-night-2026-11-25.csv"');

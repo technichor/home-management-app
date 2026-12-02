@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { MEDIA_CARD_SELECT, toMediaCard, type MediaCard } from "@/lib/media/items";
 import type { Ownership } from "@/lib/media/ownership";
 import { banded } from "@/lib/media/board";
-import { ACTIVE_TIERS, tiersFor, type ActiveTier } from "@/lib/media/tiers";
+import { ACTIVE_TIERS, type ActiveTier } from "@/lib/media/tiers";
 import type { MediaTypeDef } from "@/lib/media/types";
 
 // What the ranking screens show: the triage queue, and the person's ranking in order, each with the household's
@@ -39,7 +39,7 @@ export async function triageQueue(
     type: def.type,
     retiredAt: null,
     id: { notIn: exclude },
-    rankingEntries: filter === "NEW" ? { none: { ...mine, tier: { not: "UNSORTED" } } } : { some: { ...mine, tier: { in: tiersFor(filter) } } },
+    rankingEntries: filter === "NEW" ? { none: { ...mine, tier: { not: "UNSORTED" } } } : { some: { ...mine, tier: filter } },
   };
   const items = await prisma.mediaItem.findMany({
     where,

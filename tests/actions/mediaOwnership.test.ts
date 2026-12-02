@@ -64,8 +64,8 @@ describe("media ownership actions", () => {
       expect(lastOwnershipChange).toHaveBeenCalledWith("h1", "m1");
     });
     it("has no rank for a skipped or untriaged item", async () => {
-      vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValueOnce({ tier: "SKIP", position: null, rankingId: "r1" } as any);
-      expect(await itemDetailsAction("movies", "m1")).toMatchObject({ tier: "SKIP", rank: null });
+      vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValueOnce({ tier: "NOT_SEEN", position: null, rankingId: "r1" } as any);
+      expect(await itemDetailsAction("movies", "m1")).toMatchObject({ tier: "NOT_SEEN", rank: null });
       vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValueOnce({ tier: "UNSORTED", position: 3, rankingId: "r1" } as any);
       expect(await itemDetailsAction("movies", "m1")).toMatchObject({ tier: "UNSORTED", rank: null });
       vi.mocked(prisma.mediaRankingEntry.findFirst).mockResolvedValueOnce(null);

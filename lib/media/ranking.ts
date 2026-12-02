@@ -279,14 +279,11 @@ export async function rankingVersion(userId: string, def: MediaTypeDef): Promise
 /** How many of the person's entries are in each tier, and how many catalog items they haven't triaged yet. */
 export async function tierCounts(userId: string, def: MediaTypeDef): Promise<Record<MediaTier, number>> {
   const ranking = await prisma.mediaRanking.findUnique({ where: { userId_mediaType: { userId, mediaType: def.type } } });
-  const counts: Record<MediaTier, number> = { LOVE: 0, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, SKIP: 0, UNSORTED: 0 };
+  const counts: Record<MediaTier, number> = { LOVE: 0, LIKE: 0, OKAY: 0, NOT_FOR_ME: 0, NOT_SEEN: 0, UNSORTED: 0 };
   if (ranking) {
     const groups = await prisma.mediaRankingEntry.groupBy({ by: ["tier"], where: { rankingId: ranking.id, item: { retiredAt: null } }, _count: { _all: true } });
     for (const g of groups) counts[g.tier] = g._count._all;
   }
-  // The old combined answer counts as Haven't seen, until migration 0040 converts it.
-  counts.NOT_SEEN += counts.SKIP;
-  counts.SKIP = 0;
   const triaged = counts.LOVE + counts.LIKE + counts.OKAY + counts.NOT_FOR_ME + counts.NOT_SEEN;
   const catalog = await prisma.mediaItem.count({ where: { type: def.type, retiredAt: null } });
   counts.UNSORTED = Math.max(catalog - triaged, 0);
