@@ -80,35 +80,41 @@ describe("seedOrder", () => {
     ]);
     expect(order.map((e) => e.itemId)).toEqual(["love-90-popular", "love-90", "love-none", "like-60-popular", "like-60", "fine"]);
   });
+  it("with no score on either side, the more popular first, and no popularity last, either way round", () => {
+    for (const input of [
+      [entry("none", "LOVE", 0, null), entry("none-popular", "LOVE", 0, null, 2), entry("scored", "LOVE", 0, 10)],
+      [entry("scored", "LOVE", 0, 10), entry("none-popular", "LOVE", 0, null, 2), entry("none", "LOVE", 0, null)],
+    ]) {
+      expect(seedOrder(input).map((e) => e.itemId)).toEqual(["scored", "none-popular", "none"]);
+    }
+  });
 });
 
 describe("placement", () => {
   const order = [entry("a", "LOVE", 1600, 95), entry("b", "LOVE", 1550, 80), entry("c", "LIKE", 1500, 90), entry("d", "OKAY", 1450, 70)];
 
-  it("goes inside its tier between the critic-score neighbours, rated halfway", () => {
-    expect(placement(order, "LOVE", 85)).toEqual({ index: 1, rating: 1575 });
+  it("goes to the bottom of its tier, whatever its critic score, rated halfway to the next", () => {
+    expect(placement(order, "LOVE")).toEqual({ index: 2, rating: 1525 });
+    expect(placement(order, "LIKE")).toEqual({ index: 3, rating: 1475 });
   });
-  it("goes after its tier's last entry when it scores lowest in the tier", () => {
-    expect(placement(order, "LOVE", 10)).toEqual({ index: 2, rating: 1525 });
+  it("at the very end, a gap below the last entry", () => {
+    expect(placement(order, "OKAY")).toEqual({ index: 4, rating: 1426 });
   });
-  it("goes first, a gap above, when it scores highest of all", () => {
-    expect(placement(order, "LOVE", 99)).toEqual({ index: 0, rating: 1624 });
-  });
-  it("goes after an equal score, and treats no score as lowest", () => {
-    expect(placement(order, "LOVE", 80)).toEqual({ index: 2, rating: 1525 });
-    expect(placement(order, "LIKE", null)).toEqual({ index: 3, rating: 1475 });
-  });
-  it("an empty tier goes before the first lower tier, or at the end", () => {
-    const noLike = [order[0], order[3]];
-    expect(placement(noLike, "LIKE", 50)).toEqual({ index: 1, rating: 1525 });
-    expect(placement([order[0]], "OKAY", 50)).toEqual({ index: 1, rating: 1576 });
+  it("an empty tier goes before the first lower tier, or at the end, or first", () => {
+    expect(placement([order[0], order[3]], "LIKE")).toEqual({ index: 1, rating: 1525 });
+    expect(placement([order[0]], "OKAY")).toEqual({ index: 1, rating: 1576 });
+    expect(placement([order[2]], "LOVE")).toEqual({ index: 0, rating: 1524 });
   });
   it("the first entry of all gets the default rating", () => {
-    expect(placement([], "LIKE", 70)).toEqual({ index: 0, rating: 1500 });
+    expect(placement([], "LIKE")).toEqual({ index: 0, rating: 1500 });
   });
-  it("with tiers mixed up by comparisons, still goes among its own tier", () => {
+  it("is never rated above its tier's last entry, so Fine-tune's re-sort leaves it at the bottom", () => {
+    // Comparisons rated the Like it below higher than the last Love it.
+    expect(placement([entry("love", "LOVE", 1500, 90), entry("like", "LIKE", 1600, 50)], "LOVE")).toEqual({ index: 1, rating: 1500 });
+  });
+  it("with tiers mixed up by comparisons, still goes after the last of its own tier", () => {
     const mixed = [entry("like-top", "LIKE", 1700, 50), entry("love", "LOVE", 1600, 90), entry("like", "LIKE", 1500, 40)];
-    expect(placement(mixed, "LIKE", 45)).toEqual({ index: 2, rating: 1550 });
+    expect(placement(mixed, "LIKE")).toEqual({ index: 3, rating: 1476 });
   });
 });
 
@@ -117,10 +123,10 @@ describe("triageItem", () => {
     await expect(triageItem("u1", movies, "m1", "MEH" as never)).rejects.toThrow("Choose Love it");
     vi.mocked(prisma.mediaItem.findFirst).mockResolvedValue(null);
     await expect(triageItem("u1", movies, "m1", "LOVE")).rejects.toThrow("That movie isn't in the catalog");
-    expect(prisma.mediaItem.findFirst).toHaveBeenCalledWith({ where: { id: "m1", type: "MOVIE" }, select: { id: true, referenceScore: true, catalogRank: true } });
+    expect(prisma.mediaItem.findFirst).toHaveBeenCalledWith({ where: { id: "m1", type: "MOVIE" }, select: { id: true } });
   });
 
-  it("creates the person's ranking the first time, and places a loved movie among its tier, moving the rest down", async () => {
+  it("creates the person's ranking the first time, and puts a loved movie at the bottom of Love it, whatever its score, moving the rest down", async () => {
     vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([
       dbEntry("e1", "LOVE", 1600, 0, 95),
       dbEntry("e2", "LOVE", 1550, 1, 70),
@@ -130,15 +136,15 @@ describe("triageItem", () => {
     expect(prisma.mediaRanking.upsert).toHaveBeenCalledWith({ where: { userId_mediaType: { userId: "u1", mediaType: "MOVIE" } }, create: { userId: "u1", mediaType: "MOVIE" }, update: {} });
     expect(prisma.mediaRankingEntry.upsert).toHaveBeenCalledWith({
       where: { rankingId_itemId: { rankingId: "r1", itemId: "new" } },
-      create: { rankingId: "r1", itemId: "new", tier: "LOVE", position: 1, rating: 1575 },
-      update: { tier: "LOVE", position: 1, rating: 1575 },
+      create: { rankingId: "r1", itemId: "new", tier: "LOVE", position: 2, rating: 1525 },
+      update: { tier: "LOVE", position: 2, rating: 1525 },
     });
-    expect(written()).toEqual([["e2", 2, 1550], ["e3", 3, 1500]]);
+    expect(written()).toEqual([["e3", 3, 1500]]);
     // The change bumps the ranking's version, which also makes changes to one ranking take turns.
     expect(prisma.mediaRanking.update).toHaveBeenCalledWith({ where: { id: "r1" }, data: { version: { increment: 1 } }, select: { version: true } });
   });
 
-  it("moving a movie to another active tier re-places it, leaving it out of its own neighbours", async () => {
+  it("moving a movie to another active tier puts it at the bottom of that tier, leaving its old place", async () => {
     vi.mocked(prisma.mediaRankingEntry.findUnique).mockResolvedValue({ id: "eX", tier: "OKAY" } as any);
     vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([dbEntry("e1", "LOVE", 1600, 0, 95), dbEntry("eX", "OKAY", 1500, 1, 80)].map((e, i) => (i === 1 ? { ...e, itemId: "new" } : e)) as any);
     expect(await triageItem("u1", movies, "new", "LOVE")).toEqual({ previous: "OKAY" });

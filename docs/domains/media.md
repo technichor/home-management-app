@@ -72,7 +72,7 @@ Physical vs. digital is never a separate column: it follows from `owned_on` (DIS
 
 - **Decided while building (2026-11-25, confirmed by Corey):**
   - ~~Tiers seed the order only.~~ **Replaced 2026-12-01 (after early user testing): tiers are bands.** Every Love it is above every Like it, above every It's fine. Moving a movie into another section of the board changes its tier; Fine-tune's comparisons re-sort within each tier and never move a movie across tiers. "Rebuild from scores" puts each tier back in critic-score order.
-  - **A triaged movie is placed at once.** Each Love / Like / It's fine answer inserts the movie inside its tier between the two neighbours whose scores bracket it (the late-triage rule), so the ranking is usable from the first answer; there is no separate "triage finished" moment.
+  - **A triaged movie is placed at once, at the bottom of its tier.** Each Love / Like / It's fine answer (a first answer, or a change from another tier) puts the movie after the last movie of that tier, so the ranking is usable from the first answer and new arrivals are together where they're easy to find and drag into place. *Changed 2026-12-02 (user testing):* it used to go between the two neighbours whose critic scores bracketed it, which scattered new Love its through a tier already put in order. Its rating is never above the tier's last movie's, so Fine-tune leaves it at the bottom until it's compared. "Rebuild from scores" still orders each tier by critic score.
   - **Nav:** Media sits after Lists (Home, To-do, Lists, Media, …), and only for people who have turned it on.
   - **Cadence:** the stages ship one after another without stopping, except for questions or blockers.
 
@@ -154,7 +154,7 @@ Each person ranks movies by one question, **"Which do you like more?"**, using D
 
 **2. Critic-score starting order.** When triage first finishes, or on "Rebuild order from tiers," order the active set by tier and then by `referenceScore`, and write positions and `ratingsInOrder(n)`. A movie triaged later goes inside its tier between the two neighbors whose scores bracket it, with a rating halfway between theirs. Comparisons then move the order away from the critics toward the person's own taste.
 
-**3. The ranking board (the main Rank screen, 2026-12-01).** One virtualized list in position order, split into collapsible sections (Love it, Like it, It's fine) with rank numbers running on across them; compact rows (poster thumbnail, rank, title, year, critic score, ownership badge), 20+ in sight on a laptop. A newly triaged movie enters by the critic-score rule above; after that only the person's moves change its place. Every move shows at once, is saved straight away and can be undone from the toast:
+**3. The ranking board (the main Rank screen, 2026-12-01).** One virtualized list in position order, split into collapsible sections (Love it, Like it, It's fine) with rank numbers running on across them; compact rows (poster thumbnail, rank, title, year, critic score, ownership badge), 20+ in sight on a laptop. A newly triaged movie enters at the bottom of its tier; after that only the person's moves change its place. Every move shows at once, is saved straight away and can be undone from the toast:
 - drag by the handle, with auto-scroll; a drop in another section changes the tier; a drop on a collapsed header puts it at the top of that tier;
 - Move to #, and with movies picked: ↑/↓ one place, Shift+↑/↓ ten, Home/End, a typed rank then Enter;
 - a row menu: top or bottom of its tier, up or down ten, another tier (Not for me and Haven't seen take it off the board);
@@ -167,7 +167,7 @@ The server action is `moveRankingEntriesAction(slug, entryIds, toIndex, tier, ex
 
 **Rough effort** (an estimate, not a requirement): about 3–5 comparisons per active movie gives a usable order. With \~500 active movies that's \~1,000–1,250 answers, roughly 70–85 minutes in short sessions. The critic-score seed makes even an unfinished ranking a reasonable order.
 
-**Tests:** the brief's section 7, plus triage saves per answer; seeding orders by tier, then score; a late-triaged movie lands between its score neighbors; NOT_FOR_ME, NOT_SEEN and UNSORTED entries are never compared or re-sorted; "Haven't seen" records no comparison; focus modes only draw from their subset; one user can't read or change another's ranking.
+**Tests:** the brief's section 7, plus triage saves per answer; seeding orders by tier, then score; a newly triaged movie lands at the bottom of its tier, whatever its score; NOT_FOR_ME, NOT_SEEN and UNSORTED entries are never compared or re-sorted; "Haven't seen" records no comparison; focus modes only draw from their subset; one user can't read or change another's ranking.
 
 ## Media lists
 

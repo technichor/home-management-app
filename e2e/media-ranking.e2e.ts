@@ -50,41 +50,41 @@ test("ranking movies: five-way triage, the board (drag, keys, Undo), Fine-tune, 
   await expect(page.getByText(/^It's fine \(2\)/)).toBeVisible();
   await expect(page.getByText(/^Not for me \(1\)/)).toBeVisible();
 
-  // The board: tiers as sections, critic scores within each; Not for me isn't on it.
+  // The board: tiers as sections, each new movie at the bottom of its tier (in the order they were sorted); Not for me isn't on it.
   await page.getByRole("link", { name: "My ranking", exact: true }).click();
   await expect(page).toHaveURL(/\/media\/movies\/rank$/);
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo", "Rank Delta"]);
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Alpha", "Rank Bravo", "Rank Charlie", "Rank Delta", "Rank Echo"]);
   await expect(header(page, "Love it (2)")).toBeVisible();
 
-  // Drag Delta (It's fine, last) onto the top row: it's first, and a Love it now. Saved: still there after a reload.
-  await dragOnto(page, "Rank Delta", "Rank Bravo");
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo"]);
+  // Drag Delta (It's fine) onto the top row: it's first, and a Love it now. Saved: still there after a reload.
+  await dragOnto(page, "Rank Delta", "Rank Alpha");
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Charlie", "Rank Echo"]);
   await expect(page.getByText(/Moved Rank Delta to #1 \(Love it\)\./)).toBeVisible();
   await expect(async () => {
     await page.reload();
-    expect(await boardTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Charlie", "Rank Echo"]);
+    expect(await boardTitles(page)).toEqual(["Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Charlie", "Rank Echo"]);
   }).toPass();
   await expect(header(page, "Love it (3)")).toBeVisible();
 
   // Keys: pick Charlie, Home takes it to the top (a Love it); typing 5 then Enter, to the bottom (It's fine); Undo.
   await page.getByRole("option", { name: /Rank Charlie$/ }).click();
   await page.keyboard.press("Home");
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Echo"]);
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Echo"]);
   await page.keyboard.type("5");
   await page.keyboard.press("Enter");
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Echo", "Rank Charlie"]);
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Echo", "Rank Charlie"]);
   await expect(header(page, "It's fine (2)")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Echo"]);
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Echo"]);
   await expect(async () => {
     await page.reload();
-    expect(await boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Bravo", "Rank Alpha", "Rank Echo"]);
+    expect(await boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Alpha", "Rank Bravo", "Rank Echo"]);
   }).toPass();
 
   // The row menu: Echo, Haven't seen it, leaves the board.
   await page.getByRole("button", { name: "Move Rank Echo" }).click();
   await page.getByRole("menuitem", { name: "Haven't seen it" }).click();
-  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Bravo", "Rank Alpha"]);
+  await expect.poll(() => boardTitles(page)).toEqual(["Rank Charlie", "Rank Delta", "Rank Alpha", "Rank Bravo"]);
 
   // Fine-tune (pairwise, behind its button, Top 150 first): answers are saved, and never move a movie across tiers.
   await expect(async () => {
