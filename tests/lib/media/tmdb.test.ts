@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { CatalogSourceError, posterUrl, releaseYear, tmdbConfigured, tmdbMostVotedMovies, tmdbMovie, tmdbMovieGenres } from "@/lib/media/tmdb";
+import { CatalogSourceError, posterUrl, releaseYear, tmdbConfigured, tmdbMostVotedMovies, tmdbMovie, tmdbMovieGenres, tmdbMovieIdByImdbId } from "@/lib/media/tmdb";
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -62,6 +62,18 @@ describe("TMDB", () => {
     expect(calledUrl().pathname).toBe("/3/movie/949");
     fetchMock.mockResolvedValueOnce(json({ status_message: "not found" }, 404));
     expect(await tmdbMovie(1)).toBeNull();
+  });
+
+  it("finds a movie's TMDB id by its IMDb id, or null when TMDB has no movie with it", async () => {
+    fetchMock.mockResolvedValueOnce(json({ movie_results: [{ id: 949 }], tv_results: [] }));
+    expect(await tmdbMovieIdByImdbId("tt0113277")).toBe(949);
+    const url = calledUrl();
+    expect(url.pathname).toBe("/3/find/tt0113277");
+    expect(url.searchParams.get("external_source")).toBe("imdb_id");
+    fetchMock.mockResolvedValueOnce(json({ movie_results: [], tv_results: [{ id: 1 }] }));
+    expect(await tmdbMovieIdByImdbId("tt1")).toBeNull();
+    fetchMock.mockResolvedValueOnce(json({}, 404));
+    expect(await tmdbMovieIdByImdbId("tt2")).toBeNull();
   });
 
   it("says what went wrong: no token, a refused token, an error, or no connection", async () => {

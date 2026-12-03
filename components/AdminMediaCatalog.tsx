@@ -9,9 +9,12 @@ import {
   addItemAction,
   cancelSeedAction,
   findItemsAction,
+  imdbBatchAction,
   ratingsBatchAction,
+  readImdbAction,
   resetRatingsAction,
   seedBatchAction,
+  setImdbTargetSizeAction,
   setRetiredAction,
   setTargetSizeAction,
 } from "@/app/admin/media/actions";
@@ -39,16 +42,17 @@ export default function AdminMediaCatalog({
 }) {
   const router = useRouter();
   const { message } = App.useApp();
-  const [job, setJob] = useState<null | "seed" | "ratings">(null);
+  const [job, setJob] = useState<null | "seed" | "ratings" | "imdb-read" | "imdb-add">(null);
   const [progress, setProgress] = useState<string | null>(null);
   const stop = useRef(false);
   const [size, setSize] = useState<number | null>(status.targetSize);
+  const [imdbSize, setImdbSize] = useState<number | null>(status.imdb.targetSize);
   const [addId, setAddId] = useState<number | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
   const [query, setQuery] = useState("");
 
   /** Call `batch` until `finished` says so, Stop is pressed, or it fails. */
-  async function loop<T extends object>(which: "seed" | "ratings", batch: () => Promise<ActionResult<T>>, describe: (r: T) => { text: string; finished: boolean }) {
+  async function loop<T extends object>(which: "seed" | "ratings" | "imdb-add", batch: () => Promise<ActionResult<T>>, describe: (r: T) => { text: string; finished: boolean }) {
     setJob(which);
     stop.current = false;
     try {
@@ -87,6 +91,33 @@ export default function AdminMediaCatalog({
           ? { text: `OMDb's daily limit is reached; ${r.remaining.toLocaleString("en-US")} left. Run it again tomorrow.`, finished: true }
           : { text: r.remaining === 0 ? "Every critic score has been fetched." : `Fetching critic scores: ${r.remaining.toLocaleString("en-US")} left.`, finished: r.remaining === 0 }
     );
+
+  const addFromImdb = () =>
+    loop(
+      "imdb-add",
+      () => imdbBatchAction(slug),
+      (r) => ({
+        text:
+          r.remaining === 0
+            ? `Every ${singular} from IMDb's list has been added, and the catalog ranked again (${r.added} added, ${r.matched} already here and ${r.notFound} not on ${status.sourceName} in the last batch).`
+            : `Adding from IMDb's list: ${r.remaining.toLocaleString("en-US")} left (${r.added} added, ${r.matched} already here and ${r.notFound} not on ${status.sourceName} in this batch).`,
+        finished: r.remaining === 0,
+      })
+    );
+
+  async function readImdb() {
+    setJob("imdb-read");
+    try {
+      const result = await readImdbAction(slug);
+      if (!result.ok) return void message.error(result.error);
+      setProgress(
+        `Read IMDb: ${result.inCatalog.toLocaleString("en-US")} of its top ${plural} are in the catalog and ${result.queued.toLocaleString("en-US")} are waiting to be added; ${result.reranked.toLocaleString("en-US")} ranks changed.`
+      );
+    } finally {
+      setJob(null);
+      router.refresh();
+    }
+  }
 
   async function simple(call: () => Promise<ActionResult>, done: string) {
     const result = await call();
@@ -143,7 +174,8 @@ export default function AdminMediaCatalog({
           <strong>Seed from {s.sourceName}</strong>
           <div className="muted">
             {s.seed ? `A seed is part way through: next is page ${s.seed.nextPage} of ${s.seed.lastPage}.` : `Last finished: ${when(s.lastSeedFinishedAt)}.`} Takes the
-            top {s.targetSize.toLocaleString("en-US")} by vote count; running it again adds new ones and refreshes the rest.
+            top {s.targetSize.toLocaleString("en-US")} by {s.sourceName} vote count; running it again adds new ones and refreshes the rest. It never removes
+            what is in IMDb&apos;s list.
           </div>
           <Space wrap style={{ marginTop: 8 }}>
             <Button type="primary" onClick={seed} disabled={busy || !s.configured.source} loading={job === "seed"}>
@@ -154,6 +186,32 @@ export default function AdminMediaCatalog({
             <InputNumber aria-label="Catalog size" min={20} max={10000} step={100} value={size} onChange={setSize} disabled={busy} />
             <Button disabled={busy || size === null || size === s.targetSize} onClick={() => simple(() => setTargetSizeAction(slug, size as number), "Catalog size saved")}>
               Save size
+            </Button>
+          </Space>
+        </div>
+
+        <div>
+          <strong>Rank by IMDb votes</strong>
+          <div className="muted">
+            Reads IMDb&apos;s public data files (about 15 to 40 seconds): ranks the catalog by IMDb votes, which is the order Sort new and &quot;Most voted&quot;
+            use, with this year&apos;s {plural} × 2.5, last year&apos;s × 1.5 and the year before&apos;s × 1.15 since their votes are still coming in; and
+            adds IMDb&apos;s top {s.imdb.targetSize.toLocaleString("en-US")} that aren&apos;t in the catalog yet. Last read: {when(s.imdb.readAt)}.{" "}
+            {s.imdb.listed.toLocaleString("en-US")} of the catalog are in IMDb&apos;s list
+            {s.imdb.queued > 0 && `; ${s.imdb.queued.toLocaleString("en-US")} are waiting to be added`}.
+          </div>
+          <Space wrap style={{ marginTop: 8 }}>
+            <Button onClick={readImdb} disabled={busy} loading={job === "imdb-read"}>
+              Read IMDb and rank
+            </Button>
+            {s.imdb.queued > 0 && (
+              <Button type="primary" onClick={addFromImdb} disabled={busy || !s.configured.source} loading={job === "imdb-add"}>
+                Add the {s.imdb.queued.toLocaleString("en-US")} waiting
+              </Button>
+            )}
+            <span>IMDb&apos;s top</span>
+            <InputNumber aria-label="IMDb list size" min={20} max={10000} step={100} value={imdbSize} onChange={setImdbSize} disabled={busy} />
+            <Button disabled={busy || imdbSize === null || imdbSize === s.imdb.targetSize} onClick={() => simple(() => setImdbTargetSizeAction(slug, imdbSize as number), "IMDb list size saved")}>
+              Save list size
             </Button>
           </Space>
         </div>

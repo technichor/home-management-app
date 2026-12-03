@@ -10,7 +10,10 @@ vi.mock("@/app/admin/media/actions", () => ({
   addItemAction: vi.fn(),
   cancelSeedAction: vi.fn(),
   findItemsAction: vi.fn(),
+  imdbBatchAction: vi.fn(),
   ratingsBatchAction: vi.fn(),
+  readImdbAction: vi.fn(),
+  setImdbTargetSizeAction: vi.fn(),
   resetRatingsAction: vi.fn(),
   seedBatchAction: vi.fn(),
   setRetiredAction: vi.fn(),
@@ -30,6 +33,7 @@ const status = (over: Partial<CatalogStatus> = {}): CatalogStatus => ({
   seed: null,
   lastSeedFinishedAt: null,
   ratings: { fetched: 900, pending: 300, noImdbId: 4 },
+  imdb: { targetSize: 3000, readAt: null, listed: 0, queued: 0 },
   ...over,
 });
 const setup = (over: Partial<CatalogStatus> = {}) =>
@@ -194,5 +198,57 @@ describe("AdminMediaCatalog", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: "Find a movie" }), "heat{Enter}");
     await userEvent.click(await screen.findByRole("button", { name: "Retire" }));
     expect(await screen.findByText("That movie isn't in the catalog")).toBeInTheDocument();
+  });
+
+  it("reads IMDb and says what it found; a failure is a message", async () => {
+    vi.mocked(actions.readImdbAction).mockResolvedValueOnce({ ok: true, titles: 20000, inCatalog: 1800, queued: 1200, reranked: 2500 });
+    setup();
+    expect(screen.getByText(/Last read: never\. 0 of the catalog are in IMDb's list\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /waiting/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Read IMDb and rank" }));
+    expect(await screen.findByText("Read IMDb: 1,800 of its top movies are in the catalog and 1,200 are waiting to be added; 2,500 ranks changed.")).toBeInTheDocument();
+    expect(actions.readImdbAction).toHaveBeenCalledWith("movies");
+    expect(router.refresh).toHaveBeenCalled();
+    vi.mocked(actions.readImdbAction).mockResolvedValueOnce({ ok: false, error: "IMDb's title.basics.tsv.gz couldn't be downloaded" });
+    // The spinner's fading out keeps "loading" in the button's name for a while; its text is back at once.
+    await waitFor(() => expect(screen.getByText("Read IMDb and rank").closest("button")).not.toBeDisabled());
+    await userEvent.click(screen.getByText("Read IMDb and rank"));
+    expect(await screen.findByText("IMDb's title.basics.tsv.gz couldn't be downloaded")).toBeInTheDocument();
+  });
+
+  it("adds the movies waiting from IMDb's list, batch after batch, then says it's done", async () => {
+    vi.mocked(actions.imdbBatchAction)
+      .mockResolvedValueOnce({ ok: true, added: 48, matched: 1, notFound: 1, remaining: 1150 })
+      .mockResolvedValueOnce({ ok: true, added: 40, matched: 0, notFound: 2, remaining: 0 });
+    setup({ imdb: { targetSize: 3000, readAt: new Date("2026-12-03T15:00:00Z"), listed: 1800, queued: 1200 } });
+    expect(screen.getByText(/Last read: Dec 3, 2026.*1,800 of the catalog are in IMDb's list; 1,200 are waiting to be added\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add the 1,200 waiting" }));
+    expect(await screen.findByText(/Every movie from IMDb's list has been added, and the catalog ranked again \(40 added, 0 already here and 2 not on TMDB/)).toBeInTheDocument();
+    expect(actions.imdbBatchAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the progress of adding from IMDb between batches", async () => {
+    let release!: () => void;
+    vi.mocked(actions.imdbBatchAction)
+      .mockResolvedValueOnce({ ok: true, added: 48, matched: 1, notFound: 1, remaining: 1150 })
+      .mockImplementationOnce(() => new Promise((r) => (release = () => r({ ok: true, added: 0, matched: 0, notFound: 0, remaining: 0 }))));
+    setup({ imdb: { targetSize: 3000, readAt: null, listed: 0, queued: 1200 } });
+    await userEvent.click(screen.getByRole("button", { name: "Add the 1,200 waiting" }));
+    expect(await screen.findByText("Adding from IMDb's list: 1,150 left (48 added, 1 already here and 1 not on TMDB in this batch).")).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.getByText(/has been added/)).toBeInTheDocument());
+  });
+
+  it("saves the size of IMDb's list", async () => {
+    vi.mocked(actions.setImdbTargetSizeAction).mockResolvedValue({ ok: true });
+    setup();
+    const save = screen.getByRole("button", { name: "Save list size" });
+    expect(save).toBeDisabled();
+    const size = screen.getByRole("spinbutton", { name: "IMDb list size" });
+    await userEvent.clear(size);
+    await userEvent.type(size, "4000");
+    await userEvent.click(save);
+    expect(await screen.findByText("IMDb list size saved")).toBeInTheDocument();
+    expect(actions.setImdbTargetSizeAction).toHaveBeenCalledWith("movies", 4000);
   });
 });

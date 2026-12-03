@@ -5,11 +5,14 @@ import { requireSuperuser } from "@/lib/auth";
 import { attempt, UserError } from "@/lib/actionResult";
 import {
   addCatalogItem,
+  addImdbBatch,
   backfillRatingsBatch,
   cancelSeed,
   findCatalogItems,
+  readImdb,
   resetRatings,
   seedCatalogBatch,
+  setImdbTargetSize,
   setItemRetired,
   setTargetSize,
 } from "@/lib/media/catalog";
@@ -58,6 +61,18 @@ export async function resetRatingsAction(slug: string) {
 
 export async function setTargetSizeAction(slug: string, size: number) {
   return run(() => setTargetSize(typeOf(slug), size));
+}
+
+export async function readImdbAction(slug: string) {
+  return run(() => readImdb(typeOf(slug)));
+}
+
+export async function imdbBatchAction(slug: string) {
+  return run(() => addImdbBatch(typeOf(slug)));
+}
+
+export async function setImdbTargetSizeAction(slug: string, size: number) {
+  return run(() => setImdbTargetSize(typeOf(slug), size));
 }
 
 export async function addItemAction(slug: string, externalId: number) {

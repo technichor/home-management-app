@@ -2,6 +2,7 @@ import type { MediaItem, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/actionResult";
 import { catalogSource, type SourceDetails, type SourceItem } from "@/lib/media/catalogSources";
+import { boostedVotes, readImdbTitles } from "@/lib/media/imdb";
 import { omdbConfigured, omdbScores } from "@/lib/media/omdb";
 import type { MediaTypeDef } from "@/lib/media/types";
 
@@ -10,11 +11,16 @@ import type { MediaTypeDef } from "@/lib/media/types";
 // - a seed walks the source's most popular items page by page up to the target size, adding new items and refreshing
 //   the rest; when it reaches the end, anything it didn't find is removed, or retired if anyone has ranked, listed or
 //   owned it (never deleted then);
-// - the ratings backfill asks OMDb for the critic scores of items it hasn't asked about yet, until OMDb's daily limit.
+// - the ratings backfill asks OMDb for the critic scores of items it hasn't asked about yet, until OMDb's daily limit;
+// - an IMDb read takes IMDb's vote counts for every item and its top list, then adds the top titles the catalog doesn't
+//   have yet in batches (looked up on the source by IMDb id). A seed never removes what IMDb's top list has.
+// After a seed, an IMDb read and an add by id, the catalog is ranked again (rankCatalog): the rank is what Sort new,
+// "Most voted" and the backfill go by.
 
-/** Source pages per seed batch (5 × 20 = 100 items) and items per ratings batch: each batch is a few seconds. */
+/** Source pages per seed batch (5 × 20 = 100 items), items per ratings batch and per IMDb batch: each a few seconds. */
 export const SEED_PAGES_PER_BATCH = 5;
 export const RATINGS_PER_BATCH = 40;
+export const IMDB_PER_BATCH = 50;
 /** Requests to a source at once. */
 const CONCURRENCY = 6;
 export const MIN_TARGET_SIZE = 20;
@@ -55,17 +61,20 @@ export type CatalogStatus = {
   seed: { nextPage: number; lastPage: number } | null;
   lastSeedFinishedAt: Date | null;
   ratings: { fetched: number; pending: number; noImdbId: number };
+  /** IMDb's top list: its size, when it was last read, how many of it are in the catalog and how many wait to be added. */
+  imdb: { targetSize: number; readAt: Date | null; listed: number; queued: number };
 };
 
 export async function catalogStatus(def: MediaTypeDef): Promise<CatalogStatus> {
   const source = catalogSource(def);
   const state = await catalogState(def);
-  const [active, retired, fetched, pending, noImdbId] = await Promise.all([
+  const [active, retired, fetched, pending, noImdbId, listed] = await Promise.all([
     prisma.mediaItem.count({ where: { type: def.type, retiredAt: null } }),
     prisma.mediaItem.count({ where: { type: def.type, retiredAt: { not: null } } }),
     prisma.mediaItem.count({ where: { type: def.type, ratingsFetchedAt: { not: null } } }),
     prisma.mediaItem.count({ where: { type: def.type, ratingsFetchedAt: null, imdbId: { not: null } } }),
     prisma.mediaItem.count({ where: { type: def.type, imdbId: null } }),
+    prisma.mediaItem.count({ where: { type: def.type, imdbListedAt: { not: null } } }),
   ]);
   return {
     configured: { source: source.configured(), ratings: omdbConfigured() },
@@ -76,18 +85,47 @@ export async function catalogStatus(def: MediaTypeDef): Promise<CatalogStatus> {
     seed: state.nextPage === null ? null : { nextPage: state.nextPage, lastPage: Math.ceil(state.targetSize / source.pageSize) },
     lastSeedFinishedAt: state.lastRunFinishedAt,
     ratings: { fetched, pending, noImdbId },
+    imdb: { targetSize: state.imdbTargetSize, readAt: state.imdbReadAt, listed, queued: state.imdbQueue.length },
   };
 }
 
-export async function setTargetSize(def: MediaTypeDef, size: number) {
+function checkSize(size: number, what: string) {
   if (!Number.isInteger(size) || size < MIN_TARGET_SIZE || size > MAX_TARGET_SIZE) {
-    throw new UserError(`The catalog size must be a whole number from ${MIN_TARGET_SIZE} to ${MAX_TARGET_SIZE.toLocaleString("en-US")}`);
+    throw new UserError(`${what} must be a whole number from ${MIN_TARGET_SIZE} to ${MAX_TARGET_SIZE.toLocaleString("en-US")}`);
   }
+}
+
+export async function setTargetSize(def: MediaTypeDef, size: number) {
+  checkSize(size, "The catalog size");
   await prisma.mediaCatalogState.upsert({ where: { type: def.type }, create: { type: def.type, targetSize: size }, update: { targetSize: size } });
 }
 
+export async function setImdbTargetSize(def: MediaTypeDef, size: number) {
+  checkSize(size, "The size of IMDb's top list");
+  await prisma.mediaCatalogState.upsert({ where: { type: def.type }, create: { type: def.type, imdbTargetSize: size }, update: { imdbTargetSize: size } });
+}
+
+/**
+ * Rank the whole catalog, 1 = most likely to have been seen: by IMDb votes (recent releases boosted, see `boostedVotes`),
+ * then, for items IMDb has no count for, by TMDB votes; then by title. Writes only the ranks that changed; returns how many.
+ */
+export async function rankCatalog(def: MediaTypeDef, now: Date = new Date()): Promise<number> {
+  const items = await prisma.mediaItem.findMany({ where: { type: def.type }, select: { id: true, title: true, year: true, imdbVotes: true, tmdbVoteCount: true, catalogRank: true } });
+  const thisYear = now.getUTCFullYear();
+  const imdb = (i: (typeof items)[number]) => (i.imdbVotes === null ? -1 : boostedVotes(i.imdbVotes, i.year, thisYear));
+  items.sort((a, b) => imdb(b) - imdb(a) || (b.tmdbVoteCount ?? -1) - (a.tmdbVoteCount ?? -1) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const changed = items.map((item, i) => ({ id: item.id, rank: i + 1, was: item.catalogRank })).filter((r) => r.rank !== r.was);
+  if (changed.length > 0) {
+    await prisma.$executeRaw`
+      UPDATE "MediaItem" AS m SET "catalogRank" = v.rank::int
+      FROM unnest(${changed.map((r) => r.id)}::text[], ${changed.map((r) => String(r.rank))}::text[]) AS v(id, rank)
+      WHERE m.id = v.id`;
+  }
+  return changed.length;
+}
+
 /** Save a listed item: new ones are created, known ones refreshed (never un-retired: a superuser retired it). */
-async function saveListed(def: MediaTypeDef, item: SourceItem, catalogRank: number, now: Date) {
+async function saveListed(def: MediaTypeDef, item: SourceItem, now: Date) {
   const fields = {
     title: item.title,
     year: item.year,
@@ -95,7 +133,6 @@ async function saveListed(def: MediaTypeDef, item: SourceItem, catalogRank: numb
     genres: item.genres,
     tmdbVoteCount: item.tmdbVoteCount,
     tmdbVoteAverage: item.tmdbVoteAverage,
-    catalogRank,
     lastSeededAt: now,
   };
   const existing = await prisma.mediaItem.findUnique({ where: { type_tmdbId: { type: def.type, tmdbId: item.externalId } } });
@@ -146,7 +183,7 @@ export async function seedCatalogBatch(def: MediaTypeDef, now: Date = new Date()
     for (const [i, listed] of items.entries()) {
       const rank = (page - 1) * source.pageSize + i + 1;
       if (rank > state.targetSize) break;
-      const { item, isNew } = await saveListed(def, listed, rank, now);
+      const { item, isNew } = await saveListed(def, listed, now);
       if (isNew) added++;
       else refreshed++;
       if (isNew || !item.detailsFetchedAt) needDetails.push({ id: item.id, externalId: listed.externalId });
@@ -159,15 +196,17 @@ export async function seedCatalogBatch(def: MediaTypeDef, now: Date = new Date()
     return { added, refreshed, done: false, removed: 0, retired: 0, nextPage: page, lastPage };
   }
 
-  // The run is complete: what it didn't find has dropped out of the top list.
+  // The run is complete: what it didn't find has dropped out of the top list (unless it's in IMDb's).
   const stale: Prisma.MediaItemWhereInput = {
     type: def.type,
     addedManually: false,
+    imdbListedAt: null,
     OR: [{ lastSeededAt: null }, { lastSeededAt: { lt: runStartedAt } }],
   };
   const retired = await prisma.mediaItem.updateMany({ where: { AND: [stale, referenced, { retiredAt: null }] }, data: { retiredAt: now } });
   const removed = await prisma.mediaItem.deleteMany({ where: { AND: [stale, unreferenced] } });
   await prisma.mediaCatalogState.update({ where: { type: def.type }, data: { nextPage: null, runStartedAt: null, lastRunFinishedAt: now } });
+  await rankCatalog(def, now);
   return { added, refreshed, done: true, removed: removed.count, retired: retired.count, nextPage: null, lastPage };
 }
 
@@ -232,7 +271,100 @@ export async function addCatalogItem(def: MediaTypeDef, externalId: number, now:
     create: { type: def.type, tmdbId: externalId, ...fields, referenceScore: def.referenceScore(scores) },
     update: { ...fields, referenceScore: def.referenceScore(scores) },
   });
+  await rankCatalog(def, now);
   return { item, existed: Boolean(existing) };
+}
+
+export type ImdbReadResult = { titles: number; inCatalog: number; queued: number; reranked: number };
+
+/**
+ * Read IMDb's data files: every item's IMDb vote count, and IMDb's top list (its most-voted titles of the type, recent
+ * ones boosted, up to the list's size). Items in the list are marked so a seed keeps them; the ones the catalog doesn't
+ * have yet are queued for `addImdbBatch` (as "<imdb id>:<votes>"). Then the catalog is ranked again.
+ */
+export async function readImdb(def: MediaTypeDef, now: Date = new Date()): Promise<ImdbReadResult> {
+  const state = await catalogState(def);
+  const titles = await readImdbTitles(def.imdbTitleTypes);
+  const votes = new Map(titles.map((t) => [t.imdbId, t.votes]));
+  const thisYear = now.getUTCFullYear();
+  const top = titles
+    .map((t) => ({ ...t, boosted: boostedVotes(t.votes, t.year, thisYear) }))
+    .sort((a, b) => b.boosted - a.boosted || a.imdbId.localeCompare(b.imdbId))
+    .slice(0, state.imdbTargetSize);
+  const topIds = top.map((t) => t.imdbId);
+
+  // Counts only grow, so an item the files don't list (under IMDB_MIN_VOTES, or an id IMDb dropped) keeps its last one.
+  const items = await prisma.mediaItem.findMany({ where: { type: def.type, imdbId: { not: null } }, select: { id: true, imdbId: true, imdbVotes: true } });
+  const changed = items.flatMap((i) => {
+    const count = votes.get(i.imdbId as string);
+    return count !== undefined && count !== i.imdbVotes ? [{ id: i.id, votes: count }] : [];
+  });
+  if (changed.length > 0) {
+    await prisma.$executeRaw`
+      UPDATE "MediaItem" AS m SET "imdbVotes" = v.votes::int
+      FROM unnest(${changed.map((r) => r.id)}::text[], ${changed.map((r) => String(r.votes))}::text[]) AS v(id, votes)
+      WHERE m.id = v.id`;
+  }
+  await prisma.mediaItem.updateMany({ where: { type: def.type, imdbListedAt: { not: null }, imdbId: { notIn: topIds } }, data: { imdbListedAt: null } });
+  await prisma.mediaItem.updateMany({ where: { type: def.type, imdbId: { in: topIds } }, data: { imdbListedAt: now } });
+
+  const known = new Set(items.map((i) => i.imdbId));
+  const queue = top.filter((t) => !known.has(t.imdbId)).map((t) => `${t.imdbId}:${t.votes}`);
+  await prisma.mediaCatalogState.update({ where: { type: def.type }, data: { imdbReadAt: now, imdbQueue: queue } });
+  const reranked = await rankCatalog(def, now);
+  return { titles: titles.length, inCatalog: topIds.length - queue.length, queued: queue.length, reranked };
+}
+
+export type ImdbBatchResult = { added: number; matched: number; notFound: number; remaining: number };
+
+/**
+ * Add the next titles waiting from IMDb's top list: each is looked up on the source by its IMDb id and added (or, if the
+ * source's id is already in the catalog under another IMDb id, that item takes this one). Titles the source doesn't
+ * have are dropped. When none are left, the catalog is ranked again.
+ */
+export async function addImdbBatch(def: MediaTypeDef, now: Date = new Date()): Promise<ImdbBatchResult> {
+  const source = catalogSource(def);
+  if (!source.configured()) throw new UserError(`${source.name} isn't set up yet`);
+  const state = await catalogState(def);
+  const batch = state.imdbQueue.slice(0, IMDB_PER_BATCH);
+  let added = 0;
+  let matched = 0;
+  let notFound = 0;
+  await mapLimit(batch, CONCURRENCY, async (entry) => {
+    const [imdbId, count] = entry.split(":");
+    const fromImdb = { imdbId, imdbVotes: Number(count), imdbListedAt: now };
+    const externalId = await source.idForImdbId(imdbId);
+    const existing = externalId === null ? null : await prisma.mediaItem.findUnique({ where: { type_tmdbId: { type: def.type, tmdbId: externalId } } });
+    if (existing) {
+      await prisma.mediaItem.update({ where: { id: existing.id }, data: fromImdb });
+      matched++;
+      return;
+    }
+    const details = externalId === null ? null : await source.details(externalId);
+    if (!details) {
+      notFound++;
+      return;
+    }
+    const fields = {
+      title: details.title,
+      year: details.year,
+      posterPath: details.posterPath,
+      genres: details.genres,
+      tmdbVoteCount: details.tmdbVoteCount,
+      tmdbVoteAverage: details.tmdbVoteAverage,
+      runtimeMin: details.runtimeMin,
+      detailsFetchedAt: now,
+      ...fromImdb,
+      referenceScore: def.referenceScore({ ...NO_SCORES, tmdbVoteAverage: details.tmdbVoteAverage }),
+    };
+    // An upsert, in case two IMDb ids lead to the same source id in one batch.
+    await prisma.mediaItem.upsert({ where: { type_tmdbId: { type: def.type, tmdbId: details.externalId } }, create: { type: def.type, tmdbId: details.externalId, ...fields }, update: fromImdb });
+    added++;
+  });
+  const rest = state.imdbQueue.slice(batch.length);
+  await prisma.mediaCatalogState.update({ where: { type: def.type }, data: { imdbQueue: rest } });
+  if (rest.length === 0) await rankCatalog(def, now);
+  return { added, matched, notFound, remaining: rest.length };
 }
 
 /** Retire an item (hidden from the catalog and from triage; kept wherever it is ranked, listed or owned), or bring it back. */

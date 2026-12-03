@@ -1,5 +1,5 @@
 import type { MediaTypeDef } from "@/lib/media/types";
-import { releaseYear, tmdbConfigured, tmdbMostVotedMovies, tmdbMovie, tmdbMovieGenres, type TmdbListedMovie, type TmdbMovie } from "@/lib/media/tmdb";
+import { releaseYear, tmdbConfigured, tmdbMostVotedMovies, tmdbMovie, tmdbMovieGenres, tmdbMovieIdByImdbId, type TmdbListedMovie, type TmdbMovie } from "@/lib/media/tmdb";
 
 // Where each media type's catalog comes from (the registry's catalogSource), in one shape the catalog jobs
 // (lib/media/catalog.ts) use without knowing the source. Movies come from TMDB; TV would add a TMDB TV source here.
@@ -26,6 +26,8 @@ export type CatalogSource = {
   /** One page of the source's most popular items, most popular first. */
   listPage: (page: number) => Promise<{ items: SourceItem[]; totalPages: number }>;
   details: (externalId: number) => Promise<SourceDetails | null>;
+  /** The source's id for an IMDb id, or null if it has nothing of this type with it. */
+  idForImdbId: (imdbId: string) => Promise<number | null>;
 };
 
 const fromListed = (m: TmdbListedMovie, genres: Map<number, string>): SourceItem => ({
@@ -62,6 +64,7 @@ const tmdbMovies: CatalogSource = {
     const movie = await tmdbMovie(id);
     return movie && fromDetails(movie);
   },
+  idForImdbId: tmdbMovieIdByImdbId,
 };
 
 const SOURCES: Record<MediaTypeDef["catalogSource"], CatalogSource> = { TMDB_MOVIE: tmdbMovies };
