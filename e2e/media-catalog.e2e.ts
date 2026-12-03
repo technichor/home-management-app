@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { gotoMissing, makeSuperuser, newOwner, newSession, test, turnOnMedia } from "./helpers";
 
 // The catalog is shared by every household (and every test), so this is the one test that seeds it.
-test("a superuser seeds the movie catalog, fetches critic scores, adds and retires a movie; members browse it", async ({ page, browser }) => {
+test("a superuser seeds the movie catalog, fetches critic scores, ranks by IMDb votes and adds IMDb's top, adds and retires a movie; members browse it", async ({ page, browser }) => {
   const { email } = await newOwner(page, "mediaadmin", "The Curators");
 
   // Not a superuser yet: the admin page doesn't exist.
@@ -25,6 +25,15 @@ test("a superuser seeds the movie catalog, fetches critic scores, adds and retir
   await movies.getByRole("button", { name: "Fetch critic scores" }).click();
   await expect(movies.getByText("Every critic score has been fetched.")).toBeVisible({ timeout: 30_000 });
   await expect(movies.getByText(/Critic scores:/)).toContainText("0 to go");
+
+  // IMDb: Movie 40 and Heat are in the catalog, Imdb Hit is added from TMDB, Not On Tmdb can't be; the series isn't a movie.
+  await movies.getByRole("button", { name: "Read IMDb and rank" }).click();
+  await expect(movies.getByText(/^Read IMDb: 2 of its top movies are in the catalog and 2 are waiting to be added; [\d,]+ ranks changed\.$/)).toBeVisible({ timeout: 60_000 });
+  await movies.getByRole("button", { name: "Add the 2 waiting" }).click();
+  await expect(movies.getByText("Every movie from IMDb's list has been added, and the catalog ranked again (1 added, 0 already here and 1 not on TMDB in the last batch).")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(movies.getByText(/3 of the catalog are in IMDb's list\./)).toBeVisible();
 
   // Add one that isn't in the top list, by its TMDB id.
   await movies.getByRole("spinbutton", { name: "TMDB id" }).fill("5000");
@@ -49,6 +58,11 @@ test("a superuser seeds the movie catalog, fetches critic scores, adds and retir
   await expect(member.page.locator(".media-card-title", { hasText: "Movie 20" })).toBeVisible();
   await expect(member.page.locator(".media-card-title").filter({ hasText: /^Movie 2$/ })).toHaveCount(0);
   await expect(member.page.getByText(/not endorsed or certified by TMDB/)).toBeVisible();
+  // Most voted (the default order) is by IMDb votes now: Movie 40, last in TMDB's list, comes before Movie 4.
+  await member.page.goto("/media/movies/catalog?q=Movie+4");
+  await expect(member.page.locator(".media-card-title").first()).toHaveText("Movie 40");
+  await member.page.goto("/media/movies/catalog?q=Imdb+Hit");
+  await expect(member.page.locator(".media-card-title", { hasText: "Imdb Hit" })).toBeVisible();
 
   await member.page.getByRole("searchbox", { name: "Search movies" }).fill("heat");
   await member.page.getByRole("searchbox", { name: "Search movies" }).press("Enter");

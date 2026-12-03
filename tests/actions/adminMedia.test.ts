@@ -4,6 +4,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSuperuser: vi.fn(async () => ({ id: "admin" })) }));
 vi.mock("@/lib/media/catalog", () => ({
   addCatalogItem: vi.fn(),
+  addImdbBatch: vi.fn(),
+  readImdb: vi.fn(),
+  setImdbTargetSize: vi.fn(),
   backfillRatingsBatch: vi.fn(),
   cancelSeed: vi.fn(),
   findCatalogItems: vi.fn(),
@@ -22,9 +25,12 @@ import {
   addItemAction,
   cancelSeedAction,
   findItemsAction,
+  imdbBatchAction,
   ratingsBatchAction,
+  readImdbAction,
   resetRatingsAction,
   seedBatchAction,
+  setImdbTargetSizeAction,
   setRetiredAction,
   setTargetSizeAction,
 } from "@/app/admin/media/actions";
@@ -46,6 +52,9 @@ describe("admin media actions", () => {
     ["addItemAction", () => addItemAction("movies", 1)],
     ["setRetiredAction", () => setRetiredAction("movies", "m1", true)],
     ["findItemsAction", () => findItemsAction("movies", "x")],
+    ["readImdbAction", () => readImdbAction("movies")],
+    ["imdbBatchAction", () => imdbBatchAction("movies")],
+    ["setImdbTargetSizeAction", () => setImdbTargetSizeAction("movies", 3000)],
   ])("%s refuses anyone but a superuser, doing nothing", async (_name, call) => {
     vi.mocked(requireSuperuser).mockRejectedValue(new Error("Not found"));
     await expect(call()).rejects.toThrow("Not found");
@@ -69,6 +78,17 @@ describe("admin media actions", () => {
     expect(catalog.setTargetSize).toHaveBeenCalledWith(movies, 3500);
     expect(await setRetiredAction("movies", "m1", false)).toEqual({ ok: true });
     expect(catalog.setItemRetired).toHaveBeenCalledWith(movies, "m1", false);
+  });
+
+  it("reads IMDb, adds from its list and saves the list's size, for the category", async () => {
+    vi.mocked(catalog.readImdb).mockResolvedValue({ titles: 9, inCatalog: 5, queued: 2, reranked: 7 });
+    expect(await readImdbAction("movies")).toEqual({ ok: true, titles: 9, inCatalog: 5, queued: 2, reranked: 7 });
+    vi.mocked(catalog.addImdbBatch).mockResolvedValue({ added: 1, matched: 0, notFound: 1, remaining: 0 });
+    expect(await imdbBatchAction("movies")).toEqual({ ok: true, added: 1, matched: 0, notFound: 1, remaining: 0 });
+    expect(await setImdbTargetSizeAction("movies", 4000)).toEqual({ ok: true });
+    expect(catalog.readImdb).toHaveBeenCalledWith(movies);
+    expect(catalog.addImdbBatch).toHaveBeenCalledWith(movies);
+    expect(catalog.setImdbTargetSize).toHaveBeenCalledWith(movies, 4000);
   });
 
   it("adds an item by id and says what it was", async () => {

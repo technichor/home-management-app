@@ -25,6 +25,8 @@ export type MediaTypeDef = {
   enabled: boolean;
   /** Where the catalog comes from, and the id its items are matched by in files. */
   catalogSource: "TMDB_MOVIE";
+  /** The IMDb title types (title.basics' titleType) whose votes rank the catalog and whose top list adds to it. */
+  imdbTitleTypes: readonly string[];
   /** The platforms it can be owned on, and its formats (the disc formats are the ones a DISC can be). */
   platforms: readonly MediaPlatform[];
   discFormats: readonly MediaFormat[];
@@ -61,6 +63,7 @@ export const MEDIA_TYPES: readonly MediaTypeDef[] = [
     icon: "movie",
     enabled: true,
     catalogSource: "TMDB_MOVIE",
+    imdbTitleTypes: ["movie"],
     platforms: ["DISC", "MOVIES_ANYWHERE", "FANDANGO_AT_HOME", "APPLE_TV", "GOOGLE_TV", "PRIME_VIDEO", "OTHER"],
     discFormats: ["UHD_BLURAY", "BLURAY", "DVD"],
     formats: ["UHD_BLURAY", "BLURAY", "DVD", "DIGITAL"],

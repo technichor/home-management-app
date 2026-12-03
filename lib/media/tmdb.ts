@@ -77,6 +77,12 @@ export async function tmdbMovie(id: number): Promise<TmdbMovie | null> {
   return tmdb<TmdbMovie>(`/movie/${id}`, { language: "en-US" });
 }
 
+/** The TMDB id of the movie with this IMDb id, or null if TMDB has no movie with it. */
+export async function tmdbMovieIdByImdbId(imdbId: string): Promise<number | null> {
+  const body = await tmdb<{ movie_results: { id: number }[] }>(`/find/${encodeURIComponent(imdbId)}`, { external_source: "imdb_id" });
+  return body?.movie_results[0]?.id ?? null;
+}
+
 /** "1995-12-15" → 1995; no date → null. */
 export function releaseYear(date: string | undefined): number | null {
   const year = date ? Number(date.slice(0, 4)) : NaN;

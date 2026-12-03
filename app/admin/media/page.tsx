@@ -3,6 +3,9 @@ import { catalogStatus } from "@/lib/media/catalog";
 import { MEDIA_TYPES } from "@/lib/media/types";
 import AdminMediaCatalog from "@/components/AdminMediaCatalog";
 
+// Reading IMDb's data files (lib/media/imdb.ts) takes 15-40 seconds; the page's server actions may run up to this long.
+export const maxDuration = 300;
+
 /** The media catalogs' upkeep, per category: seed and size, critic-score backfill, add by id, retire. */
 export default async function AdminMediaPage() {
   await pageSuperuser(); // the layout checks too; a page must never rely on that alone

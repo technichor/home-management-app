@@ -903,7 +903,8 @@ model MediaItem {
   title            String
   year             Int?
   posterPath       String?
-  // Order in the source's popularity list (1 = most voted); new items without one go last.
+  // Rank in the catalog, 1 = most likely to have been seen: by IMDb votes, with recent releases boosted (lib/media/imdb.ts),
+  // then by TMDB votes for items with none. Set by rankCatalog after every seed and IMDb read; null until then.
   catalogRank      Int?
   retiredAt        DateTime?
   // Movie and TV fields; a future type adds its own nullable columns.
@@ -911,6 +912,10 @@ model MediaItem {
   genres           String[]
   tmdbVoteCount    Int?
   tmdbVoteAverage  Float?
+  // IMDb's vote count, from its public data files (the last one read; null if never listed there, or no IMDb id).
+  imdbVotes        Int?
+  // When the last IMDb read found it in IMDb's top list; a TMDB seed never removes or retires it while that is set.
+  imdbListedAt     DateTime?
   rtCriticScore    Int?
   metascore        Int?
   imdbRating       Float?
@@ -947,6 +952,11 @@ model MediaCatalogState {
   nextPage          Int?
   runStartedAt      DateTime?
   lastRunFinishedAt DateTime?
+  // How many of IMDb's most-voted titles of this type the catalog includes, when the last IMDb read was, and the
+  // IMDb ids from it still to be added (looked up on TMDB in batches).
+  imdbTargetSize    Int       @default(3000)
+  imdbReadAt        DateTime?
+  imdbQueue         String[]
   updatedAt         DateTime  @updatedAt
 }
 

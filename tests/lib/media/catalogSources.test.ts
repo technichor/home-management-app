@@ -9,6 +9,7 @@ vi.mock("@/lib/media/tmdb", async (orig) => ({
     totalPages: 500,
   })),
   tmdbMovie: vi.fn(),
+  tmdbMovieIdByImdbId: vi.fn(async (id: string) => (id === "tt0113277" ? 949 : null)),
 }));
 
 import { tmdbMovie } from "@/lib/media/tmdb";
@@ -42,5 +43,10 @@ describe("the movie catalog source", () => {
     expect(await movies.details(2)).toMatchObject({ imdbId: null, runtimeMin: null, year: null });
     vi.mocked(tmdbMovie).mockResolvedValueOnce(null);
     expect(await movies.details(3)).toBeNull();
+  });
+
+  it("finds an item's id by its IMDb id", async () => {
+    expect(await movies.idForImdbId("tt0113277")).toBe(949);
+    expect(await movies.idForImdbId("tt1")).toBeNull();
   });
 });

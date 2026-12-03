@@ -61,6 +61,7 @@ try {
     TMDB_API: `http://localhost:${MEDIA_PORT}/3`,
     OMDB_API_KEY: "e2e-omdb",
     OMDB_API: `http://localhost:${MEDIA_PORT}/omdb/`,
+    IMDB_DATASETS: `http://localhost:${MEDIA_PORT}/imdb`,
   };
 
   console.log("Applying migrations to the test database...");

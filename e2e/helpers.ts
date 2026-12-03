@@ -284,8 +284,19 @@ export async function seedCatalogMovies(movies: { tmdbId: number; title: string;
   const prisma = new PrismaClient();
   try {
     for (const m of movies) {
-      // Marked as already asked of OMDb, so another test's critic-score backfill leaves their scores alone.
-      const data = { title: m.title, year: m.year, rtCriticScore: m.score, referenceScore: m.score, catalogRank: m.rank, addedManually: true, retiredAt: null, ratingsFetchedAt: new Date() };
+      // Marked as already asked of OMDb, so another test's critic-score backfill leaves their scores alone; with IMDb votes
+      // that follow the rank (and outnumber the stand-in IMDb's), so another test's re-ranking keeps them in this order.
+      const data = {
+        title: m.title,
+        year: m.year,
+        rtCriticScore: m.score,
+        referenceScore: m.score,
+        catalogRank: m.rank,
+        imdbVotes: 1_000_000_000 - m.rank,
+        addedManually: true,
+        retiredAt: null,
+        ratingsFetchedAt: new Date(),
+      };
       await prisma.mediaItem.upsert({ where: { type_tmdbId: { type: "MOVIE", tmdbId: m.tmdbId } }, create: { type: "MOVIE", tmdbId: m.tmdbId, imdbId: `tt${m.tmdbId}`, ...data }, update: data });
     }
   } finally {
