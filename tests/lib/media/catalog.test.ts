@@ -412,7 +412,7 @@ describe("readImdb", () => {
       ] as any)
       .mockResolvedValueOnce([]);
     expect(await readImdb(movies, now)).toEqual({ titles: 6, inCatalog: 1, queued: 2, reranked: 0 });
-    expect(readImdbTitles).toHaveBeenCalledWith(["movie"]);
+    expect(readImdbTitles).toHaveBeenCalledWith(["movie", "tvMovie"]);
     expect(prisma.mediaItem.findMany).toHaveBeenNthCalledWith(1, { where: { type: "MOVIE", imdbId: { not: null } }, select: { id: true, imdbId: true, imdbVotes: true } });
     // Votes: k changed, o didn't; gone (no longer in the files) and never keep what they had.
     const [, ids, votes] = vi.mocked(prisma.$executeRaw).mock.calls[0] as unknown as [unknown, string[], string[]];

@@ -63,7 +63,7 @@ export const MEDIA_TYPES: readonly MediaTypeDef[] = [
     icon: "movie",
     enabled: true,
     catalogSource: "TMDB_MOVIE",
-    imdbTitleTypes: ["movie"],
+    imdbTitleTypes: ["movie", "tvMovie"], // IMDb files TV movies (High School Musical, A Charlie Brown Christmas) apart; TMDB lists them as movies
     platforms: ["DISC", "MOVIES_ANYWHERE", "FANDANGO_AT_HOME", "APPLE_TV", "GOOGLE_TV", "PRIME_VIDEO", "OTHER"],
     discFormats: ["UHD_BLURAY", "BLURAY", "DVD"],
     formats: ["UHD_BLURAY", "BLURAY", "DVD", "DIGITAL"],
