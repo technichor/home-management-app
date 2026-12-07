@@ -35,6 +35,13 @@ test("a superuser seeds the movie catalog, fetches critic scores, ranks by IMDb 
   });
   await expect(movies.getByText(/3 of the catalog are in IMDb's list\./)).toBeVisible();
 
+  // Box office: the seed fetched it with the details; movies other tests made directly are still waiting.
+  if (await movies.getByRole("button", { name: "Fetch box office" }).isVisible()) {
+    await movies.getByRole("button", { name: "Fetch box office" }).click();
+    await expect(movies.getByText("Every box office figure has been fetched, and the catalog ranked again.")).toBeVisible({ timeout: 60_000 });
+  }
+  await expect(movies.getByText(/Box office and original language from TMDB: [\d,]+ fetched\./)).toBeVisible();
+
   // Add one that isn't in the top list, by its TMDB id.
   await movies.getByRole("spinbutton", { name: "TMDB id" }).fill("5000");
   await movies.getByRole("button", { name: "Add" }).click();

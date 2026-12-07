@@ -5,6 +5,7 @@ vi.mock("@/lib/auth", () => ({ requireSuperuser: vi.fn(async () => ({ id: "admin
 vi.mock("@/lib/media/catalog", () => ({
   addCatalogItem: vi.fn(),
   addImdbBatch: vi.fn(),
+  fetchBoxOfficeBatch: vi.fn(),
   readImdb: vi.fn(),
   setImdbTargetSize: vi.fn(),
   backfillRatingsBatch: vi.fn(),
@@ -25,6 +26,7 @@ import {
   addItemAction,
   cancelSeedAction,
   findItemsAction,
+  boxOfficeBatchAction,
   imdbBatchAction,
   ratingsBatchAction,
   readImdbAction,
@@ -54,6 +56,7 @@ describe("admin media actions", () => {
     ["findItemsAction", () => findItemsAction("movies", "x")],
     ["readImdbAction", () => readImdbAction("movies")],
     ["imdbBatchAction", () => imdbBatchAction("movies")],
+    ["boxOfficeBatchAction", () => boxOfficeBatchAction("movies")],
     ["setImdbTargetSizeAction", () => setImdbTargetSizeAction("movies", 3000)],
   ])("%s refuses anyone but a superuser, doing nothing", async (_name, call) => {
     vi.mocked(requireSuperuser).mockRejectedValue(new Error("Not found"));
@@ -89,6 +92,9 @@ describe("admin media actions", () => {
     expect(catalog.readImdb).toHaveBeenCalledWith(movies);
     expect(catalog.addImdbBatch).toHaveBeenCalledWith(movies);
     expect(catalog.setImdbTargetSize).toHaveBeenCalledWith(movies, 4000);
+    vi.mocked(catalog.fetchBoxOfficeBatch).mockResolvedValue({ fetched: 100, remaining: 5 });
+    expect(await boxOfficeBatchAction("movies")).toEqual({ ok: true, fetched: 100, remaining: 5 });
+    expect(catalog.fetchBoxOfficeBatch).toHaveBeenCalledWith(movies);
   });
 
   it("adds an item by id and says what it was", async () => {

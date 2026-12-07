@@ -9,6 +9,7 @@ import {
   addItemAction,
   cancelSeedAction,
   findItemsAction,
+  boxOfficeBatchAction,
   imdbBatchAction,
   ratingsBatchAction,
   readImdbAction,
@@ -42,7 +43,7 @@ export default function AdminMediaCatalog({
 }) {
   const router = useRouter();
   const { message } = App.useApp();
-  const [job, setJob] = useState<null | "seed" | "ratings" | "imdb-read" | "imdb-add">(null);
+  const [job, setJob] = useState<null | "seed" | "ratings" | "imdb-read" | "imdb-add" | "box-office">(null);
   const [progress, setProgress] = useState<string | null>(null);
   const stop = useRef(false);
   const [size, setSize] = useState<number | null>(status.targetSize);
@@ -52,7 +53,7 @@ export default function AdminMediaCatalog({
   const [query, setQuery] = useState("");
 
   /** Call `batch` until `finished` says so, Stop is pressed, or it fails. */
-  async function loop<T extends object>(which: "seed" | "ratings" | "imdb-add", batch: () => Promise<ActionResult<T>>, describe: (r: T) => { text: string; finished: boolean }) {
+  async function loop<T extends object>(which: "seed" | "ratings" | "imdb-add" | "box-office", batch: () => Promise<ActionResult<T>>, describe: (r: T) => { text: string; finished: boolean }) {
     setJob(which);
     stop.current = false;
     try {
@@ -102,6 +103,19 @@ export default function AdminMediaCatalog({
             ? `Every ${singular} from IMDb's list has been added, and the catalog ranked again (${r.added} added, ${r.matched} already here and ${r.notFound} not on ${status.sourceName} in the last batch).`
             : `Adding from IMDb's list: ${r.remaining.toLocaleString("en-US")} left (${r.added} added, ${r.matched} already here and ${r.notFound} not on ${status.sourceName} in this batch).`,
         finished: r.remaining === 0,
+      })
+    );
+
+  const boxOffice = () =>
+    loop(
+      "box-office",
+      () => boxOfficeBatchAction(slug),
+      (r) => ({
+        text:
+          r.remaining === 0
+            ? "Every box office figure has been fetched, and the catalog ranked again."
+            : `Fetching box office: ${r.remaining.toLocaleString("en-US")} left.`,
+        finished: r.remaining === 0 || r.fetched === 0,
       })
     );
 
@@ -191,11 +205,11 @@ export default function AdminMediaCatalog({
         </div>
 
         <div>
-          <strong>Rank by IMDb votes</strong>
+          <strong>Rank by IMDb votes and box office</strong>
           <div className="muted">
-            Reads IMDb&apos;s public data files (about 15 to 40 seconds): ranks the catalog by IMDb votes, which is the order Sort new and &quot;Most voted&quot;
-            use, with this year&apos;s {plural} × 2.5, last year&apos;s × 1.5 and the year before&apos;s × 1.15 since their votes are still coming in; and
-            adds IMDb&apos;s top {s.imdb.targetSize.toLocaleString("en-US")} that aren&apos;t in the catalog yet. Last read: {when(s.imdb.readAt)}.{" "}
+            Reads IMDb&apos;s public data files (about 15 to 40 seconds): ranks the catalog by IMDb votes combined with box office, which is the order Sort
+            new and &quot;Most voted&quot; use (this year&apos;s {plural} count their votes × 2.5, last year&apos;s × 1.5 and the year before&apos;s × 1.15
+            since their votes are still coming in; {plural} not originally in English count less); and adds IMDb&apos;s top {s.imdb.targetSize.toLocaleString("en-US")} that aren&apos;t in the catalog yet. Last read: {when(s.imdb.readAt)}.{" "}
             {s.imdb.listed.toLocaleString("en-US")} of the catalog are in IMDb&apos;s list
             {s.imdb.queued > 0 && `; ${s.imdb.queued.toLocaleString("en-US")} are waiting to be added`}.
           </div>
@@ -214,6 +228,15 @@ export default function AdminMediaCatalog({
               Save list size
             </Button>
           </Space>
+          <div className="muted" style={{ marginTop: 8 }}>
+            Box office and original language from {s.sourceName}: {s.boxOffice.fetched.toLocaleString("en-US")} fetched
+            {s.boxOffice.pending > 0 && `, ${s.boxOffice.pending.toLocaleString("en-US")} waiting (new, or a recent release due its monthly refresh)`}.
+          </div>
+          {s.boxOffice.pending > 0 && (
+            <Button style={{ marginTop: 8 }} onClick={boxOffice} disabled={busy || !s.configured.source} loading={job === "box-office"}>
+              Fetch box office
+            </Button>
+          )}
         </div>
 
         <div>

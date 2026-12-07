@@ -35,6 +35,8 @@ import { readImdbTitles } from "@/lib/media/imdb";
 import {
   addCatalogItem,
   addImdbBatch,
+  BOX_OFFICE_PER_BATCH,
+  fetchBoxOfficeBatch,
   IMDB_PER_BATCH,
   backfillRatingsBatch,
   cancelSeed,
@@ -57,7 +59,7 @@ const movies = mediaTypeDef("MOVIE");
 const now = new Date("2026-11-25T12:00:00Z");
 const started = new Date("2026-11-25T11:00:00Z");
 const state = (over: object = {}) => ({ type: "MOVIE", targetSize: 3000, nextPage: null, runStartedAt: null, lastRunFinishedAt: null, imdbTargetSize: 3000, imdbReadAt: null, imdbQueue: [], ...over });
-const listed = (id: number, over: object = {}) => ({ externalId: id, title: `Movie ${id}`, year: 2000, posterPath: `/${id}.jpg`, genres: ["Drama"], tmdbVoteCount: 1000 - id, tmdbVoteAverage: 7.5, ...over });
+const listed = (id: number, over: object = {}) => ({ externalId: id, title: `Movie ${id}`, year: 2000, posterPath: `/${id}.jpg`, genres: ["Drama"], tmdbVoteCount: 1000 - id, tmdbVoteAverage: 7.5, originalLanguage: "en", ...over });
 const page = (ids: number[], totalPages = 500) => ({ items: ids.map((id) => listed(id)), totalPages });
 const noScores = { rtCriticScore: null, metascore: null, imdbRating: null, tmdbVoteAverage: null };
 
@@ -72,7 +74,7 @@ beforeEach(() => {
   vi.mocked(prisma.mediaItem.updateMany).mockResolvedValue({ count: 0 });
   vi.mocked(prisma.mediaItem.deleteMany).mockResolvedValue({ count: 0 });
   vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([]);
-  source.details.mockImplementation(async (id: number) => ({ ...listed(id), imdbId: `tt${id}`, runtimeMin: 100 + id }));
+  source.details.mockImplementation(async (id: number) => ({ ...listed(id), imdbId: `tt${id}`, runtimeMin: 100 + id, boxOffice: id * 1_000_000 }));
 });
 
 describe("mapLimit", () => {
@@ -96,8 +98,8 @@ describe("catalogStatus", () => {
   it("counts the category's catalog and says where a running seed is", async () => {
     vi.mocked(prisma.mediaCatalogState.upsert).mockResolvedValue(state({ targetSize: 3000, nextPage: 31 }) as any);
     vi.mocked(prisma.mediaCatalogState.upsert).mockResolvedValue(state({ targetSize: 3000, nextPage: 31, imdbTargetSize: 4000, imdbReadAt: now, imdbQueue: ["tt1:5", "tt2:4"] }) as any);
-    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(600).mockResolvedValueOnce(2).mockResolvedValueOnce(400).mockResolvedValueOnce(190).mockResolvedValueOnce(10).mockResolvedValueOnce(450);
-    expect(await catalogStatus(movies)).toEqual({
+    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(600).mockResolvedValueOnce(2).mockResolvedValueOnce(400).mockResolvedValueOnce(190).mockResolvedValueOnce(10).mockResolvedValueOnce(450).mockResolvedValueOnce(300).mockResolvedValueOnce(20);
+    expect(await catalogStatus(movies, now)).toEqual({
       configured: { source: true, ratings: true },
       sourceName: "TMDB",
       targetSize: 3000,
@@ -107,6 +109,7 @@ describe("catalogStatus", () => {
       lastSeedFinishedAt: null,
       ratings: { fetched: 400, pending: 190, noImdbId: 10 },
       imdb: { targetSize: 4000, readAt: now, listed: 450, queued: 2 },
+      boxOffice: { fetched: 300, pending: 20 },
     });
     expect(prisma.mediaCatalogState.upsert).toHaveBeenCalledWith({ where: { type: "MOVIE" }, create: { type: "MOVIE" }, update: {} });
     expect(vi.mocked(prisma.mediaItem.count).mock.calls.map((c) => c[0]!.where)).toEqual([
@@ -116,6 +119,8 @@ describe("catalogStatus", () => {
       { type: "MOVIE", ratingsFetchedAt: null, imdbId: { not: null } },
       { type: "MOVIE", imdbId: null },
       { type: "MOVIE", imdbListedAt: { not: null } },
+      { type: "MOVIE", boxOfficeFetchedAt: { not: null } },
+      { type: "MOVIE", tmdbId: { not: null }, OR: [{ boxOfficeFetchedAt: null }, { year: { gte: 2025 }, boxOfficeFetchedAt: { lt: new Date("2026-10-26T12:00:00Z") } }] },
     ]);
   });
 
@@ -152,9 +157,9 @@ const ranksWritten = () => {
 };
 
 describe("rankCatalog", () => {
-  const item = (id: string, imdbVotes: number | null, over: object = {}) => ({ id, title: id, year: 2000, imdbVotes, tmdbVoteCount: 100, catalogRank: null, ...over });
+  const item = (id: string, imdbVotes: number | null, over: object = {}) => ({ id, title: id, year: 2000, imdbVotes, boxOffice: null, originalLanguage: null, tmdbVoteCount: 100, catalogRank: null, ...over });
 
-  it("ranks by IMDb votes, recent releases boosted, then TMDB votes for those without, then title; writes only changes", async () => {
+  it("without box office, ranks by IMDb votes, recent releases boosted, then TMDB votes for those without, then title; writes only changes", async () => {
     vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([
       item("old-200k", 200_000, { catalogRank: 5 }), // already right
       item("no-imdb-low", null, { tmdbVoteCount: 10 }),
@@ -167,7 +172,7 @@ describe("rankCatalog", () => {
       item("no-year-210k", 210_000, { year: null }),
     ] as any);
     expect(await rankCatalog(movies, now)).toBe(8);
-    expect(prisma.mediaItem.findMany).toHaveBeenCalledWith({ where: { type: "MOVIE" }, select: { id: true, title: true, year: true, imdbVotes: true, tmdbVoteCount: true, catalogRank: true } });
+    expect(prisma.mediaItem.findMany).toHaveBeenCalledWith({ where: { type: "MOVIE" }, select: { id: true, title: true, year: true, imdbVotes: true, boxOffice: true, originalLanguage: true, tmdbVoteCount: true, catalogRank: true } });
     expect(ranksWritten()).toEqual([
       ["this-year-100k", 1],
       ["last-year-150k", 2],
@@ -177,6 +182,20 @@ describe("rankCatalog", () => {
       ["no-imdb-low", 7],
       ["no-imdb-or-tmdb-a", 8],
       ["no-imdb-or-tmdb-b", 9],
+    ]);
+  });
+
+  it("ranks a hit with fewer votes above a flop with more, and a film not in English lower (catalogScore)", async () => {
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([
+      item("flop", 60_000, { boxOffice: 2_000_000 }),
+      item("hit-sequel", 30_000, { boxOffice: 250_000_000 }),
+      item("foreign-hit", 30_000, { boxOffice: 250_000_000, originalLanguage: "zh" }),
+    ] as any);
+    await rankCatalog(movies, now);
+    expect(ranksWritten()).toEqual([
+      ["hit-sequel", 1],
+      ["foreign-hit", 2],
+      ["flop", 3],
     ]);
   });
 
@@ -201,12 +220,12 @@ describe("seedCatalogBatch", () => {
     expect(r).toEqual({ added: 10, refreshed: 0, done: false, removed: 0, retired: 0, nextPage: 1 + SEED_PAGES_PER_BATCH, lastPage: 150 });
     expect(vi.mocked(prisma.mediaItem.create).mock.calls[0][0].data).toEqual({
       type: "MOVIE", tmdbId: 101, title: "Movie 101", year: 2000, posterPath: "/101.jpg", genres: ["Drama"], tmdbVoteCount: 899, tmdbVoteAverage: 7.5,
-      lastSeededAt: now, referenceScore: 75,
+      originalLanguage: "en", lastSeededAt: now, referenceScore: 75,
     });
     // The rank is rankCatalog's, at the end of the run: nothing is ranked part way.
     expect(vi.mocked(prisma.mediaItem.create).mock.calls[2][0].data).not.toHaveProperty("catalogRank");
     expect(prisma.mediaItem.findMany).not.toHaveBeenCalled();
-    expect(prisma.mediaItem.update).toHaveBeenCalledWith({ where: { id: "item-101" }, data: { imdbId: "tt101", runtimeMin: 201, detailsFetchedAt: now } });
+    expect(prisma.mediaItem.update).toHaveBeenCalledWith({ where: { id: "item-101" }, data: { imdbId: "tt101", runtimeMin: 201, detailsFetchedAt: now, boxOffice: 101_000_000, originalLanguage: "en", boxOfficeFetchedAt: now } });
     expect(prisma.mediaCatalogState.update).toHaveBeenLastCalledWith({ where: { type: "MOVIE" }, data: { nextPage: 6 } });
   });
 
@@ -221,17 +240,20 @@ describe("seedCatalogBatch", () => {
     expect(source.listPage.mock.calls[0][0]).toBe(7);
     expect(vi.mocked(prisma.mediaItem.update).mock.calls[0][0]).toEqual({
       where: { id: "a" },
-      data: { title: "Movie 1", year: 2000, posterPath: "/1.jpg", genres: ["Drama"], tmdbVoteCount: 999, tmdbVoteAverage: 7.5, lastSeededAt: now, referenceScore: 91 },
+      data: { title: "Movie 1", year: 2000, posterPath: "/1.jpg", genres: ["Drama"], tmdbVoteCount: 999, tmdbVoteAverage: 7.5, originalLanguage: "en", lastSeededAt: now, referenceScore: 91 },
     });
     expect(source.details).toHaveBeenCalledTimes(1);
     expect(source.details).toHaveBeenCalledWith(2);
   });
 
-  it("an item the source has no details for is marked as fetched, with nothing", async () => {
+  it("an item the source has no details for is marked as fetched, with nothing (no box office, its listed language kept)", async () => {
     source.listPage.mockResolvedValue(page([1], 1));
     source.details.mockResolvedValue(null);
     await seedCatalogBatch(movies, now);
-    expect(prisma.mediaItem.update).toHaveBeenCalledWith({ where: { id: "item-1" }, data: { imdbId: null, runtimeMin: null, detailsFetchedAt: now } });
+    expect(prisma.mediaItem.update).toHaveBeenCalledWith({
+      where: { id: "item-1" },
+      data: { imdbId: null, runtimeMin: null, detailsFetchedAt: now, boxOffice: 0, boxOfficeFetchedAt: now },
+    });
   });
 
   it("stops at the target size, then finishes the run: retires what's referenced and removes the rest it didn't find (but not IMDb's), and ranks", async () => {
@@ -334,7 +356,7 @@ describe("addCatalogItem", () => {
     expect(await addCatalogItem(movies, 949, now)).toEqual({ item: { id: "new", title: "Movie 949" }, existed: false });
     const fields = {
       title: "Movie 949", year: 2000, posterPath: "/949.jpg", genres: ["Drama"], tmdbVoteCount: 51, tmdbVoteAverage: 7.5,
-      imdbId: "tt949", runtimeMin: 1049, detailsFetchedAt: now, addedManually: true, retiredAt: null,
+      imdbId: "tt949", runtimeMin: 1049, detailsFetchedAt: now, boxOffice: 949_000_000, originalLanguage: "en", boxOfficeFetchedAt: now, addedManually: true, retiredAt: null,
     };
     expect(prisma.mediaItem.upsert).toHaveBeenCalledWith({
       where: { type_tmdbId: { type: "MOVIE", tmdbId: 949 } },
@@ -444,7 +466,7 @@ describe("addImdbBatch", () => {
     const ids: Record<string, number | null> = { tt1: 11, tt2: 22, tt3: null, tt4: 44 };
     source.idForImdbId.mockImplementation(async (id: string) => (id in ids ? ids[id] : 99));
     vi.mocked(prisma.mediaItem.findUnique).mockImplementation((async ({ where }: any) => (where.type_tmdbId.tmdbId === 22 ? { id: "here" } : null)) as any);
-    source.details.mockImplementation(async (id: number) => (id === 44 ? null : { ...listed(id), imdbId: null, runtimeMin: 120 }));
+    source.details.mockImplementation(async (id: number) => (id === 44 ? null : { ...listed(id), imdbId: null, runtimeMin: 120, boxOffice: 0, originalLanguage: "fr" }));
     const r = await addImdbBatch(movies, now);
     // tt1 and the 46 ttx are added (all ttx lead to 99, so one upsert each), tt2 is here, tt3 and tt4 aren't on TMDB.
     expect(r).toEqual({ added: IMDB_PER_BATCH - 3, matched: 1, notFound: 2, remaining: 4 });
@@ -453,7 +475,7 @@ describe("addImdbBatch", () => {
       where: { type_tmdbId: { type: "MOVIE", tmdbId: 11 } },
       create: {
         type: "MOVIE", tmdbId: 11, title: "Movie 11", year: 2000, posterPath: "/11.jpg", genres: ["Drama"], tmdbVoteCount: 989, tmdbVoteAverage: 7.5, runtimeMin: 120,
-        detailsFetchedAt: now, imdbId: "tt1", imdbVotes: 500, imdbListedAt: now, referenceScore: 75,
+        originalLanguage: "fr", detailsFetchedAt: now, boxOffice: 0, boxOfficeFetchedAt: now, imdbId: "tt1", imdbVotes: 500, imdbListedAt: now, referenceScore: 75,
       },
       update: { imdbId: "tt1", imdbVotes: 500, imdbListedAt: now },
     });
@@ -468,5 +490,54 @@ describe("addImdbBatch", () => {
     source.idForImdbId.mockResolvedValue(11);
     expect(await addImdbBatch(movies, now)).toEqual({ added: 1, matched: 0, notFound: 0, remaining: 0 });
     expect(prisma.mediaItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { type: "MOVIE" } }));
+  });
+});
+
+describe("fetchBoxOfficeBatch", () => {
+  const waiting = {
+    type: "MOVIE",
+    tmdbId: { not: null },
+    OR: [{ boxOfficeFetchedAt: null }, { year: { gte: 2025 }, boxOfficeFetchedAt: { lt: new Date("2026-10-26T12:00:00Z") } }],
+  };
+
+  it("refuses while the source isn't set up", async () => {
+    source.configured.mockReturnValue(false);
+    await expect(fetchBoxOfficeBatch(movies, now)).rejects.toThrow("TMDB isn't set up yet");
+  });
+
+  it("fetches the next items waiting, highest ranked first; an item the source no longer has gets no figure; ranks when none are left", async () => {
+    vi.mocked(prisma.mediaItem.findMany)
+      .mockResolvedValueOnce([{ id: "a", tmdbId: 7 }, { id: "b", tmdbId: 8 }] as any)
+      .mockResolvedValue([]);
+    source.details.mockImplementation(async (id: number) => (id === 8 ? null : { ...listed(id), imdbId: null, runtimeMin: null, boxOffice: 5_000_000, originalLanguage: "ko" }));
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(0);
+    expect(await fetchBoxOfficeBatch(movies, now)).toEqual({ fetched: 2, remaining: 0 });
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]).toEqual({
+      where: waiting,
+      orderBy: [{ catalogRank: { sort: "asc", nulls: "last" } }, { title: "asc" }],
+      take: BOX_OFFICE_PER_BATCH,
+      select: { id: true, tmdbId: true },
+    });
+    expect(prisma.mediaItem.update).toHaveBeenCalledWith({ where: { id: "a" }, data: { boxOffice: 5_000_000, originalLanguage: "ko", boxOfficeFetchedAt: now } });
+    expect(prisma.mediaItem.update).toHaveBeenCalledWith({ where: { id: "b" }, data: { boxOffice: 0, boxOfficeFetchedAt: now } });
+    expect(prisma.mediaItem.count).toHaveBeenCalledWith({ where: waiting });
+    // rankCatalog read the whole catalog.
+    expect(prisma.mediaItem.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { type: "MOVIE" } }));
+  });
+
+  it("doesn't rank while items are left, nor when there was nothing to fetch", async () => {
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValueOnce([{ id: "a", tmdbId: 7 }] as any);
+    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(40);
+    expect(await fetchBoxOfficeBatch(movies, now)).toEqual({ fetched: 1, remaining: 40 });
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValueOnce([]);
+    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(0);
+    expect(await fetchBoxOfficeBatch(movies, now)).toEqual({ fetched: 0, remaining: 0 });
+    expect(prisma.mediaItem.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the current time by default", async () => {
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(0);
+    await fetchBoxOfficeBatch(movies);
+    expect(prisma.mediaItem.count).toHaveBeenCalled();
   });
 });

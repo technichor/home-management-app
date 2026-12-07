@@ -21,6 +21,7 @@ export type TmdbListedMovie = {
   vote_count: number;
   vote_average: number;
   genre_ids: number[];
+  original_language?: string;
 };
 
 /** One movie's details. */
@@ -34,6 +35,9 @@ export type TmdbMovie = {
   genres: { id: number; name: string }[];
   imdb_id: string | null;
   runtime: number | null;
+  /** Worldwide box office in US dollars; 0 when TMDB has no figure. */
+  revenue?: number;
+  original_language?: string;
 };
 
 /** GET a TMDB path; null when TMDB has no such thing (404). */
