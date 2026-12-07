@@ -13,10 +13,12 @@ export type SourceItem = {
   genres: string[];
   tmdbVoteCount: number;
   tmdbVoteAverage: number;
+  /** ISO 639-1 ("en"), or null when the source doesn't say. */
+  originalLanguage: string | null;
 };
 
-/** An item's details: the listing plus what only its own page has. */
-export type SourceDetails = SourceItem & { imdbId: string | null; runtimeMin: number | null };
+/** An item's details: the listing plus what only its own page has (box office in US dollars, 0 when unknown). */
+export type SourceDetails = SourceItem & { imdbId: string | null; runtimeMin: number | null; boxOffice: number };
 
 export type CatalogSource = {
   /** Its name, for messages ("TMDB"). */
@@ -38,6 +40,7 @@ const fromListed = (m: TmdbListedMovie, genres: Map<number, string>): SourceItem
   genres: m.genre_ids.flatMap((id) => genres.get(id) ?? []),
   tmdbVoteCount: m.vote_count,
   tmdbVoteAverage: m.vote_average,
+  originalLanguage: m.original_language || null,
 });
 
 const fromDetails = (m: TmdbMovie): SourceDetails => ({
@@ -50,6 +53,8 @@ const fromDetails = (m: TmdbMovie): SourceDetails => ({
   tmdbVoteAverage: m.vote_average,
   imdbId: m.imdb_id || null,
   runtimeMin: m.runtime || null,
+  originalLanguage: m.original_language || null,
+  boxOffice: m.revenue || 0,
 });
 
 const tmdbMovies: CatalogSource = {

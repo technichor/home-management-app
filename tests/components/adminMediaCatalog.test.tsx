@@ -8,6 +8,7 @@ const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/admin/media/actions", () => ({
   addItemAction: vi.fn(),
+  boxOfficeBatchAction: vi.fn(),
   cancelSeedAction: vi.fn(),
   findItemsAction: vi.fn(),
   imdbBatchAction: vi.fn(),
@@ -34,6 +35,7 @@ const status = (over: Partial<CatalogStatus> = {}): CatalogStatus => ({
   lastSeedFinishedAt: null,
   ratings: { fetched: 900, pending: 300, noImdbId: 4 },
   imdb: { targetSize: 3000, readAt: null, listed: 0, queued: 0 },
+  boxOffice: { fetched: 0, pending: 0 },
   ...over,
 });
 const setup = (over: Partial<CatalogStatus> = {}) =>
@@ -250,5 +252,31 @@ describe("AdminMediaCatalog", () => {
     await userEvent.click(save);
     expect(await screen.findByText("IMDb list size saved")).toBeInTheDocument();
     expect(actions.setImdbTargetSizeAction).toHaveBeenCalledWith("movies", 4000);
+  });
+
+  it("fetches box office, batch after batch, until none are waiting; without any waiting there's no button", async () => {
+    let release!: () => void;
+    vi.mocked(actions.boxOfficeBatchAction)
+      .mockResolvedValueOnce({ ok: true, fetched: 100, remaining: 9900 })
+      .mockImplementationOnce(() => new Promise((r) => (release = () => r({ ok: true, fetched: 100, remaining: 0 }))));
+    const { unmount } = setup({ boxOffice: { fetched: 0, pending: 10000 } });
+    expect(screen.getByText(/Box office and original language from TMDB: 0 fetched, 10,000 waiting/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fetch box office" }));
+    expect(await screen.findByText("Fetching box office: 9,900 left.")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Every box office figure has been fetched, and the catalog ranked again.")).toBeInTheDocument();
+    expect(actions.boxOfficeBatchAction).toHaveBeenCalledWith("movies");
+    unmount();
+    setup({ boxOffice: { fetched: 10000, pending: 0 } });
+    expect(screen.getByText(/from TMDB: 10,000 fetched\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fetch box office" })).toBeNull();
+  });
+
+  it("stops fetching box office when a batch finds nothing to fetch", async () => {
+    vi.mocked(actions.boxOfficeBatchAction).mockResolvedValueOnce({ ok: true, fetched: 0, remaining: 3 });
+    setup({ boxOffice: { fetched: 0, pending: 3 } });
+    await userEvent.click(screen.getByRole("button", { name: "Fetch box office" }));
+    expect(await screen.findByText("Fetching box office: 3 left.")).toBeInTheDocument();
+    expect(actions.boxOfficeBatchAction).toHaveBeenCalledTimes(1);
   });
 });

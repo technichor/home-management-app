@@ -8,6 +8,7 @@ import {
   addImdbBatch,
   backfillRatingsBatch,
   cancelSeed,
+  fetchBoxOfficeBatch,
   findCatalogItems,
   readImdb,
   resetRatings,
@@ -69,6 +70,10 @@ export async function readImdbAction(slug: string) {
 
 export async function imdbBatchAction(slug: string) {
   return run(() => addImdbBatch(typeOf(slug)));
+}
+
+export async function boxOfficeBatchAction(slug: string) {
+  return run(() => fetchBoxOfficeBatch(typeOf(slug)));
 }
 
 export async function setImdbTargetSizeAction(slug: string, size: number) {

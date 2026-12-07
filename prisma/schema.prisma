@@ -896,42 +896,49 @@ enum MediaChangeSource {
 // The catalog: one shared table for every household, with nothing personal in it. Superusers curate it (seeded from
 // TMDB, critic scores from OMDb); a row anyone has ranked, listed or owned is retired (retiredAt), never deleted.
 model MediaItem {
-  id               String    @id @default(cuid())
-  type             MediaType
-  tmdbId           Int?
-  imdbId           String?
-  title            String
-  year             Int?
-  posterPath       String?
+  id                 String    @id @default(cuid())
+  type               MediaType
+  tmdbId             Int?
+  imdbId             String?
+  title              String
+  year               Int?
+  posterPath         String?
   // Rank in the catalog, 1 = most likely to have been seen: by IMDb votes, with recent releases boosted (lib/media/imdb.ts),
   // then by TMDB votes for items with none. Set by rankCatalog after every seed and IMDb read; null until then.
-  catalogRank      Int?
-  retiredAt        DateTime?
+  catalogRank        Int?
+  retiredAt          DateTime?
   // Movie and TV fields; a future type adds its own nullable columns.
-  runtimeMin       Int?
-  genres           String[]
-  tmdbVoteCount    Int?
-  tmdbVoteAverage  Float?
+  runtimeMin         Int?
+  genres             String[]
+  tmdbVoteCount      Int?
+  tmdbVoteAverage    Float?
   // IMDb's vote count, from its public data files (the last one read; null if never listed there, or no IMDb id).
-  imdbVotes        Int?
+  imdbVotes          Int?
   // When the last IMDb read found it in IMDb's top list; a TMDB seed never removes or retires it while that is set.
-  imdbListedAt     DateTime?
-  rtCriticScore    Int?
-  metascore        Int?
-  imdbRating       Float?
+  imdbListedAt       DateTime?
+  // Worldwide box office in US dollars as TMDB has it (not adjusted for inflation); 0 when TMDB has no figure, null
+  // until fetched. With the original language it ranks the catalog (lib/media/catalogScore.ts).
+  boxOffice          Float?
+  // ISO 639-1, e.g. "en".
+  originalLanguage   String?
+  // When TMDB was last asked for the box office, so the job resumes, and refreshes recent releases' figures monthly.
+  boxOfficeFetchedAt DateTime?
+  rtCriticScore      Int?
+  metascore          Int?
+  imdbRating         Float?
   // When OMDb was last asked (even if it had nothing), so the backfill resumes where it stopped.
-  ratingsFetchedAt DateTime?
+  ratingsFetchedAt   DateTime?
   // The type's seed score (0-100, lib/media/types.ts referenceScore), kept in step with the scores it comes from so the
   // catalog can sort and filter by it; null until the item has any score.
-  referenceScore   Int?
+  referenceScore     Int?
   // When the source's details (IMDb id, runtime) were last fetched.
-  detailsFetchedAt DateTime?
+  detailsFetchedAt   DateTime?
   // When a catalog seed last found it in the source's top list; a full seed retires or removes items it didn't find.
-  lastSeededAt     DateTime?
+  lastSeededAt       DateTime?
   // Added by a superuser by its id: kept even when it isn't in the source's top list.
-  addedManually    Boolean   @default(false)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  addedManually      Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   rankingEntries MediaRankingEntry[]
   ownerships     MediaOwnership[]

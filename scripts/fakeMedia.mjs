@@ -54,7 +54,7 @@ export function startFakeMedia(port) {
       const m = path.match(/^\/3\/movie\/(\d+)$/);
       const found = m && [...TOP, EXTRA, IMDB_HIT].find((x) => x.id === Number(m[1]));
       if (found) {
-        return send(200, { ...found, genres: GENRES.filter((g) => found.genre_ids.includes(g.id)), imdb_id: `tt${found.id}`, runtime: found.id === 949 ? 170 : 100 + (found.id % 40) });
+        return send(200, { ...found, genres: GENRES.filter((g) => found.genre_ids.includes(g.id)), imdb_id: `tt${found.id}`, runtime: found.id === 949 ? 170 : 100 + (found.id % 40), revenue: found.id === 949 ? 187_436_818 : 0, original_language: "en" });
       }
       return send(404, { status_message: "The resource you requested could not be found." });
     }
