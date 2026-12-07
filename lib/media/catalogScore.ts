@@ -10,6 +10,11 @@ import { boostedVotes } from "@/lib/media/imdb";
 
 /** Inflation a year, to bring old box office up to today's dollars. */
 export const INFLATION = 0.03;
+/**
+ * At most this many years of it: an old film's figure is often a later estimate, and a century of compounding made a
+ * 1915 film outrank most of the 1990s. Capped at 30 the test above did as well or a little better (95% by about 3,460).
+ */
+export const INFLATION_YEARS = 30;
 /** A film not originally in English counts this much. */
 export const NON_ENGLISH = 0.2;
 /** A film with no box office figure counts its votes this much in place of one (so votes × √0.3). */
@@ -22,7 +27,7 @@ export function catalogScore(item: ScoreInput, thisYear: number): number | null 
   if (item.imdbVotes === null) return null;
   const votes = boostedVotes(item.imdbVotes, item.year, thisYear);
   const age = item.year === null ? 0 : Math.max(0, thisYear - item.year);
-  const dollars = (item.boxOffice ?? 0) * (1 + INFLATION) ** age;
+  const dollars = (item.boxOffice ?? 0) * (1 + INFLATION) ** Math.min(age, INFLATION_YEARS);
   const score = dollars > 0 ? Math.sqrt((votes * dollars) / 1000) : votes * Math.sqrt(NO_BOX_OFFICE);
   return item.originalLanguage && item.originalLanguage !== "en" ? score * NON_ENGLISH : score;
 }

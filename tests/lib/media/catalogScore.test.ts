@@ -13,6 +13,10 @@ describe("catalogScore", () => {
     expect(catalogScore(movie(), 2030)).toBeCloseTo(Math.sqrt(100_000 * 100_000 * 1.03 ** 4), 6);
   });
 
+  it("inflates at most INFLATION_YEARS", () => {
+    expect(catalogScore(movie({ year: 1915, boxOffice: 1_000_000 }), 2026)).toBeCloseTo(Math.sqrt(100_000 * 1000 * 1.03 ** 30), 6);
+  });
+
   it("boosts this year's votes and doesn't inflate this year's dollars", () => {
     expect(catalogScore(movie(), 2026)).toBeCloseTo(Math.sqrt(250_000 * 100_000), 6);
   });
