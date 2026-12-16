@@ -2107,8 +2107,9 @@ a.brief-row:hover {
   cursor: pointer;
 }
 .media-card .media-poster {
-  width: 100%;
-  height: auto;
+  /* Over the fixed size a poster-less tile sets inline, so it fits its grid column like an image does. */
+  width: 100% !important;
+  height: auto !important;
   aspect-ratio: 2 / 3;
 }
 .media-card-title {
@@ -2387,4 +2388,95 @@ a.brief-row:hover {
   flex-wrap: wrap;
   gap: 4px 12px;
   margin-bottom: 6px;
+}
+
+/* Media browsing: the sub-nav with its Edit media / Done link, poster badges, and the filters pane. */
+.media-nav-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.media-nav-row .subnav {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.media-mode-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.media-mode-link:hover {
+  background: var(--hover);
+}
+.media-card-open {
+  position: relative;
+}
+.media-card-rank,
+.media-card-owned {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+.media-card-rank {
+  top: 6px;
+  left: 6px;
+}
+.media-card-owned {
+  top: 6px;
+  right: 6px;
+  background: rgba(22, 119, 60, 0.9);
+}
+.media-card-actions {
+  max-width: 100%;
+}
+.media-card-actions .ant-btn {
+  max-width: 100%;
+}
+.media-card-actions .ant-btn > span:not(.ant-btn-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-filter-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.media-filter-pane label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.media-detail-note {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.media-detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+/* The full "where it's owned" wraps in the details rather than running off the edge. */
+.media-details dd .ant-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+  text-align: left;
 }

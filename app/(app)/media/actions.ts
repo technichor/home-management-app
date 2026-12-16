@@ -14,6 +14,7 @@ import { householdOwnership, lastOwnershipChange, setOwnership } from "@/lib/med
 import { applyOwnershipImport, planOwnershipImport } from "@/lib/media/ownershipImport";
 import { ACTIVE_TIERS } from "@/lib/media/tiers";
 import { visibleListsWhere } from "@/lib/listAccess";
+import { isWanted, setWant } from "@/lib/media/wants";
 
 // Media's server actions. They are public endpoints: each one requires a signed-in member who has turned Media on, and
 // only ever reads or changes that person's own ranking (rankings are private) or their household's ownership.
@@ -91,9 +92,19 @@ export async function setOwnershipAction(slug: string, itemId: string, change: {
   });
 }
 
+/** Mark an item wanted (on the person's wish list while the household doesn't own it), or not. */
+export async function setWantAction(slug: string, itemId: string, want: boolean) {
+  const me = await requireMediaMember();
+  return attempt(async () => {
+    if (typeof want !== "boolean") throw new UserError("Choose wanted or not");
+    await setWant(me.id, typeOf(slug), itemId, want);
+    refresh(slug);
+  });
+}
+
 /**
- * What the details drawer shows beyond the card: the person's tier and rank, the household's last ownership change, and
- * the media lists the item is on that the person can see.
+ * What the details drawer shows beyond the card: the person's tier, rank and want mark, the item's popularity figures,
+ * the household's last ownership change, and the media lists the item is on that the person can see.
  */
 export async function itemDetailsAction(slug: string, itemId: string) {
   const me = await requireMediaMember();
@@ -109,7 +120,12 @@ export async function itemDetailsAction(slug: string, itemId: string) {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
-    return { tier: entry?.tier ?? null, rank, lastChange: await lastOwnershipChange(me.householdId, itemId), lists };
+    const [wanted, facts, lastChange] = await Promise.all([
+      isWanted(me.id, itemId),
+      prisma.mediaItem.findFirst({ where: { id: itemId, type: def.type }, select: { imdbVotes: true, boxOffice: true, originalLanguage: true } }),
+      lastOwnershipChange(me.householdId, itemId),
+    ]);
+    return { tier: entry?.tier ?? null, rank, wanted, facts: facts ?? { imdbVotes: null, boxOffice: null, originalLanguage: null }, lastChange, lists };
   });
 }
 

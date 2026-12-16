@@ -20,10 +20,17 @@ test("Media is off until a person turns it on, only for them, and turning it off
   await expect(page).toHaveURL(/\/media\/movies\/rank\/sort$/);
   await expect(page.locator(".sidebar").getByRole("link", { name: "Media" })).toBeVisible();
   await page.locator(".sidebar").getByRole("link", { name: "Media" }).click();
-  await expect(page).toHaveURL(/\/media\/movies\/catalog$/);
-  for (const section of ["Catalog", "Rank", "My lists", "Import/Export"]) {
+  await expect(page).toHaveURL(/\/media\/movies\/favorites$/);
+  for (const section of ["My favorites", "My collection", "My wish list", "All movies", "My lists"]) {
     await expect(page.getByRole("navigation", { name: "Section" }).getByRole("link", { name: section })).toBeVisible();
   }
+  await page.getByRole("link", { name: "Edit media" }).click();
+  await expect(page).toHaveURL(/\/media\/movies\/catalog$/);
+  for (const section of ["Catalog", "Rank", "Import/Export"]) {
+    await expect(page.getByRole("navigation", { name: "Edit media" }).getByRole("link", { name: section })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Done editing" }).click();
+  await expect(page).toHaveURL(/\/media\/movies\/favorites$/);
 
   // Someone else in the household still doesn't see it.
   await member.page.goto("/home");

@@ -98,7 +98,7 @@ test("ranking movies: five-way triage, the board (drag, keys, Undo), Fine-tune, 
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByText(new RegExp(`^${i + 1} comparisons? made`))).toBeVisible();
   }
-  await page.getByRole("link", { name: "Done" }).click();
+  await page.getByRole("link", { name: "Done", exact: true }).click();
   await expect(header(page, "Love it (4)")).toBeVisible();
   await expect(header(page, "Like it (0)")).toBeVisible();
 

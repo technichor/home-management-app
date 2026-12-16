@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { prisma } from "@/lib/db";
-import { householdOwnership, isDigital, lastOwnershipChange, normalizeOwnership, ownershipLabel, ownershipWhere, setOwnership } from "@/lib/media/ownership";
+import { householdOwnership, isDigital, lastOwnershipChange, normalizeOwnership, ownershipLabel, ownershipWhere, setOwnership, shortOwnership } from "@/lib/media/ownership";
 import { mediaTypeDef } from "@/lib/media/types";
 
 const movies = mediaTypeDef("MOVIE");
@@ -36,6 +36,16 @@ describe("normalizeOwnership", () => {
   it("knows a disc is physical and the rest digital", () => {
     expect(isDigital("DISC")).toBe(false);
     expect(isDigital("PRIME_VIDEO")).toBe(true);
+  });
+});
+
+describe("shortOwnership", () => {
+  it("is the best format, else a disc or just owned", () => {
+    expect(shortOwnership({ ownedOn: ["DISC", "APPLE_TV"], bestFormat: "UHD_BLURAY" })).toBe("4K");
+    expect(shortOwnership({ ownedOn: ["DISC"], bestFormat: "BLURAY" })).toBe("Blu-ray");
+    expect(shortOwnership({ ownedOn: ["APPLE_TV"], bestFormat: "DIGITAL" })).toBe("Digital");
+    expect(shortOwnership({ ownedOn: ["DISC"], bestFormat: null })).toBe("Disc");
+    expect(shortOwnership({ ownedOn: [], bestFormat: null })).toBe("Owned");
   });
 });
 

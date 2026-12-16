@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 
@@ -64,33 +64,44 @@ describe("MediaOptInCard", () => {
 });
 
 describe("MediaNav", () => {
-  it("shows the category's sections, marking the current one", () => {
-    render(<MediaNav slug="movies" categories={[{ slug: "movies", label: "Movies" }]} />);
-    const links = screen.getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Catalog", "Rank", "My lists", "Import/Export"]);
+  const one = [{ slug: "movies", label: "Movies" }];
+
+  it("shows the views and my lists, marking the current one, with a way into Edit media", () => {
+    pathname = "/media/movies/favorites";
+    render(<MediaNav slug="movies" plural="movies" categories={one} />);
+    const nav = screen.getByRole("navigation", { name: "Section" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["My favorites", "My collection", "My wish list", "All movies", "My lists"]);
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "/media/movies/catalog",
-      "/media/movies/rank",
+      "/media/movies/favorites",
+      "/media/movies/collection",
+      "/media/movies/wishlist",
+      "/media/movies/all",
       "/media/movies/lists",
-      "/media/movies/import-export",
     ]);
-    expect(screen.getByRole("link", { name: "Catalog" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Rank" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "My favorites" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "My collection" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: /Edit media/ })).toHaveAttribute("href", "/media/movies/catalog");
   });
 
-  it("marks a section as current on its inner pages too", () => {
+  it("in Edit media, shows its sections (current on inner pages too) and Done back to the views", () => {
     pathname = "/media/movies/rank/compare";
-    render(<MediaNav slug="movies" categories={[{ slug: "movies", label: "Movies" }]} />);
+    render(<MediaNav slug="movies" plural="movies" categories={one} />);
+    const nav = screen.getByRole("navigation", { name: "Edit media" });
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Catalog", "Rank", "Import/Export"]);
     expect(screen.getByRole("link", { name: "Rank" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Done/ })).toHaveAttribute("href", "/media/movies/favorites");
+    expect(screen.queryByRole("link", { name: /Edit media/ })).toBeNull();
   });
 
   it("hides the category switcher while there is one category, and shows it once there are more", () => {
-    const { unmount } = render(<MediaNav slug="movies" categories={[{ slug: "movies", label: "Movies" }]} />);
+    const { unmount } = render(<MediaNav slug="movies" plural="movies" categories={one} />);
     expect(screen.queryByRole("navigation", { name: "Media categories" })).toBeNull();
     unmount();
     render(
       <MediaNav
         slug="tv"
+        plural="shows"
         categories={[
           { slug: "movies", label: "Movies" },
           { slug: "tv", label: "TV" },
@@ -99,6 +110,6 @@ describe("MediaNav", () => {
     );
     expect(screen.getByRole("link", { name: "TV" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Movies" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Catalog" })).toHaveAttribute("href", "/media/tv/catalog");
+    expect(screen.getByRole("link", { name: "All shows" })).toHaveAttribute("href", "/media/tv/all");
   });
 });

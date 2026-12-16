@@ -4,7 +4,7 @@ import { criticLabel, runtimeLabel, toMediaCard } from "@/lib/media/items";
 import { mediaTypeDef } from "@/lib/media/types";
 
 const movies = mediaTypeDef("MOVIE");
-const defaults = { q: "", decade: null, score: null, tier: null, owned: null, where: null, format: null, sort: "rank", view: "grid", page: 1 };
+const defaults = { q: "", decade: null, score: null, tier: null, owned: null, where: null, format: null, sort: "mine", view: "grid", page: 1 };
 const who = { userId: "u1", householdId: "h1" };
 
 describe("parseCatalogQuery", () => {
@@ -15,8 +15,8 @@ describe("parseCatalogQuery", () => {
     expect(parseCatalogQuery({ q: "  heat ", decade: "1990", score: "80", sort: "score", view: "table", page: "3" }, movies)).toEqual({
       ...defaults, q: "heat", decade: 1990, score: 80, sort: "score", view: "table", page: 3,
     });
-    expect(parseCatalogQuery({ tier: "NEW", owned: "upgrades", where: "APPLE_TV", format: "UHD_BLURAY", sort: "mine" }, movies)).toMatchObject({
-      tier: "NEW", owned: "upgrades", where: "APPLE_TV", format: "UHD_BLURAY", sort: "mine",
+    expect(parseCatalogQuery({ tier: "NEW", owned: "upgrades", where: "APPLE_TV", format: "UHD_BLURAY", sort: "rank" }, movies)).toMatchObject({
+      tier: "NEW", owned: "upgrades", where: "APPLE_TV", format: "UHD_BLURAY", sort: "rank",
     });
     expect(parseCatalogQuery({ where: "disc" }, movies).where).toBe("disc");
     expect(parseCatalogQuery({ where: "digital" }, movies).where).toBe("digital");
@@ -43,6 +43,8 @@ describe("catalogHref", () => {
     expect(catalogHref("/c", current)).toBe("/c?q=heat&decade=1990&score=70&sort=score&view=table");
     expect(catalogHref("/c", current, { page: 4 })).toBe("/c?q=heat&decade=1990&score=70&sort=score&view=table&page=4");
     expect(catalogHref("/c", current, { decade: null, q: "" })).toBe("/c?score=70&sort=score&view=table");
+    expect(catalogHref("/c", current, { sort: "mine", q: "", decade: null, score: null, view: "grid" })).toBe("/c");
+    expect(catalogHref("/c", q, { sort: "rank" })).toBe("/c?sort=rank");
   });
 });
 

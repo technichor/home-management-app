@@ -4,13 +4,14 @@ import { useState } from "react";
 import { App, Button, Checkbox, Popover, Radio, Space } from "antd";
 import { CheckOutlined, PlusOutlined } from "@ant-design/icons";
 import type { MediaFormat, MediaPlatform, MediaType } from "@prisma/client";
-import { ownershipLabel, type OwnershipView } from "@/lib/media/ownership";
+import { ownershipLabel, shortOwnership, type OwnershipView } from "@/lib/media/ownership";
 import { FORMAT_LABELS, PLATFORM_LABELS, mediaTypeDef } from "@/lib/media/types";
 import { setOwnershipAction } from "@/app/(app)/media/actions";
 
 /**
  * The household's ownership of one item. One tap marks it owned and opens where it's owned (several platforms, and a
- * disc's format); "Not owned" undoes it. Every change is saved at once, for the whole household.
+ * disc's format); "Not owned" undoes it. Every change is saved at once, for the whole household. Compact (on a
+ * poster) shows only the best format; the full where is in its accessible name and the popover.
  */
 export default function MediaOwnershipControl({
   type,
@@ -19,6 +20,7 @@ export default function MediaOwnershipControl({
   title,
   ownership,
   onChange,
+  compact = false,
 }: {
   type: MediaType;
   slug: string;
@@ -26,6 +28,7 @@ export default function MediaOwnershipControl({
   title: string;
   ownership: OwnershipView | null;
   onChange: (ownership: OwnershipView | null) => void;
+  compact?: boolean;
 }) {
   const { message } = App.useApp();
   const def = mediaTypeDef(type);
@@ -100,7 +103,7 @@ export default function MediaOwnershipControl({
   return (
     <Popover open={open} onOpenChange={setOpen} trigger="click" content={editor} title={title}>
       <Button size="small" type="primary" ghost icon={<CheckOutlined />} aria-label={`${title}: owned, ${ownershipLabel(ownership)}`} onClick={(e) => e.stopPropagation()}>
-        {ownershipLabel(ownership)}
+        {compact ? shortOwnership(ownership) : ownershipLabel(ownership)}
       </Button>
     </Popover>
   );
