@@ -410,6 +410,7 @@ model User {
   messagesSent            Message[]              @relation("MessagesSent")
   mediaSettings           MediaUserSettings?
   mediaRankings           MediaRanking[]
+  mediaWants              MediaWant[]
   mediaOwnershipChanges   MediaOwnership[]       @relation("MediaOwnershipChangedBy")
   mediaOwnershipImports   MediaOwnershipImport[] @relation("MediaOwnershipImportedBy")
 
@@ -943,6 +944,7 @@ model MediaItem {
   rankingEntries MediaRankingEntry[]
   ownerships     MediaOwnership[]
   listItems      ListItem[]
+  wants          MediaWant[]
 
   @@unique([type, tmdbId])
   @@index([type, catalogRank])
@@ -1009,6 +1011,20 @@ model MediaRankingEntry {
 
   @@unique([rankingId, itemId])
   @@index([rankingId, position])
+  @@index([itemId])
+}
+
+// An item a person wants: on their wish list while their household doesn't own it (with the items they love or like
+// that it doesn't own). Private to the person, like their ranking.
+model MediaWant {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      MediaItem @relation(fields: [itemId], references: [id])
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, itemId])
   @@index([itemId])
 }
 

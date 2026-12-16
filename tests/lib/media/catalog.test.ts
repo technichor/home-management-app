@@ -268,10 +268,10 @@ describe("seedCatalogBatch", () => {
     expect(r).toEqual({ added: 10, refreshed: 0, done: true, removed: 5, retired: 2, nextPage: null, lastPage: 2 });
     const stale = { type: "MOVIE", addedManually: false, imdbListedAt: null, OR: [{ lastSeededAt: null }, { lastSeededAt: { lt: started } }] };
     expect(prisma.mediaItem.updateMany).toHaveBeenCalledWith({
-      where: { AND: [stale, { OR: [{ rankingEntries: { some: {} } }, { ownerships: { some: {} } }, { listItems: { some: {} } }] }, { retiredAt: null }] },
+      where: { AND: [stale, { OR: [{ rankingEntries: { some: {} } }, { ownerships: { some: {} } }, { listItems: { some: {} } }, { wants: { some: {} } }] }, { retiredAt: null }] },
       data: { retiredAt: now },
     });
-    expect(prisma.mediaItem.deleteMany).toHaveBeenCalledWith({ where: { AND: [stale, { rankingEntries: { none: {} }, ownerships: { none: {} }, listItems: { none: {} } }] } });
+    expect(prisma.mediaItem.deleteMany).toHaveBeenCalledWith({ where: { AND: [stale, { rankingEntries: { none: {} }, ownerships: { none: {} }, listItems: { none: {} }, wants: { none: {} } }] } });
     expect(prisma.mediaCatalogState.update).toHaveBeenLastCalledWith({ where: { type: "MOVIE" }, data: { nextPage: null, runStartedAt: null, lastRunFinishedAt: now } });
     expect(prisma.mediaItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { type: "MOVIE" } }));
   });

@@ -7,7 +7,8 @@ import type { MediaTypeDef } from "@/lib/media/types";
 // known value is ignored.
 
 export const CATALOG_PAGE_SIZE = 48;
-export const CATALOG_SORTS = ["rank", "score", "title", "mine"] as const;
+/** My rank (the default): the person's ranking in its order, then everything else by catalog rank. */
+export const CATALOG_SORTS = ["mine", "rank", "score", "title"] as const;
 /** My tier: one of the tiers, or NEW for not sorted yet. */
 export const TIER_FILTERS = ["LOVE", "LIKE", "OKAY", "NOT_FOR_ME", "NOT_SEEN", "NEW"] as const;
 export type TierFilter = (typeof TIER_FILTERS)[number];
@@ -16,6 +17,9 @@ export const SCORE_FLOORS = [60, 70, 80, 90] as const;
 export const DECADES = Array.from({ length: 11 }, (_, i) => 1920 + i * 10);
 
 export type CatalogSort = (typeof CATALOG_SORTS)[number];
+
+/** The filters kept in the side pane (search and sort stay on the page). */
+export const PANE_FILTERS = ["tier", "owned", "where", "format", "decade", "score"] as const satisfies readonly (keyof CatalogQuery)[];
 
 export type CatalogQuery = {
   q: string;
@@ -51,7 +55,7 @@ export function parseCatalogQuery(params: Params, def: Pick<MediaTypeDef, "platf
     owned: OWNED_FILTERS.includes(owned) ? owned : null,
     where: where === "disc" || where === "digital" || (def.platforms as readonly string[]).includes(where) ? (where as WhereFilter) : null,
     format: def.formats.includes(format) ? format : null,
-    sort: CATALOG_SORTS.includes(sort) ? sort : "rank",
+    sort: CATALOG_SORTS.includes(sort) ? sort : "mine",
     view: one(params.view) === "table" ? "table" : "grid",
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };
@@ -68,7 +72,7 @@ export function catalogHref(base: string, query: CatalogQuery, change: Partial<C
   if (next.owned !== null) params.set("owned", next.owned);
   if (next.where !== null) params.set("where", next.where);
   if (next.format !== null) params.set("format", next.format);
-  if (next.sort !== "rank") params.set("sort", next.sort);
+  if (next.sort !== "mine") params.set("sort", next.sort);
   if (next.view !== "grid") params.set("view", next.view);
   if (next.page > 1) params.set("page", String(next.page));
   const s = params.toString();
@@ -94,7 +98,7 @@ export function catalogWhere(def: MediaTypeDef, query: CatalogQuery, who: { user
   };
 }
 
-/** How the catalog's items are ordered (my rank is ordered by the ranking itself, on the page). */
+/** How the catalog's items are ordered (my rank is ordered by the ranking itself, lib/media/browse.ts). */
 export function catalogOrderBy(sort: Exclude<CatalogSort, "mine">): Prisma.MediaItemOrderByWithRelationInput[] {
   const byTitle = { title: "asc" as const };
   if (sort === "score") return [{ referenceScore: { sort: "desc", nulls: "last" } }, { catalogRank: { sort: "asc", nulls: "last" } }, byTitle];

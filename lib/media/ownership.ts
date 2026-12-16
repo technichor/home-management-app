@@ -39,6 +39,13 @@ export function ownershipLabel(o: Ownership): string {
   return parts.length ? parts.join(" · ") : "Owned";
 }
 
+/** The shortest badge, for a poster or a narrow button: the best format ("4K", "Blu-ray", "DVD", "Digital"), else "Disc" or "Owned". */
+export function shortOwnership(o: Ownership): string {
+  if (o.bestFormat === "UHD_BLURAY") return "4K";
+  if (o.bestFormat) return FORMAT_LABELS[o.bestFormat];
+  return o.ownedOn.includes("DISC") ? "Disc" : "Owned";
+}
+
 /** The household's ownership of these items, by item id (owned ones only; not owned is no entry). */
 export async function householdOwnership(householdId: string, itemIds: string[]): Promise<Map<string, OwnershipView>> {
   if (itemIds.length === 0) return new Map();

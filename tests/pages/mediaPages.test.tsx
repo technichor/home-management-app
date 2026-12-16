@@ -23,7 +23,8 @@ vi.mock("@/lib/media/ownership", async (orig) => ({ ...(await orig<typeof import
 vi.mock("@/lib/media/ownershipImport", () => ({ recentImports: vi.fn(async () => [{ id: "i1" }]) }));
 vi.mock("@/app/(app)/media/[type]/import-export/ImportExportClient", () => ({ default: (p: any) => ((seen.importExport = p), <div>import export client</div>) }));
 const seen: Record<string, any> = {};
-vi.mock("@/app/(app)/media/[type]/catalog/CatalogClient", () => ({ default: (p: any) => ((seen.catalog = p), <div>catalog client</div>) }));
+vi.mock("@/app/(app)/media/[type]/BrowseClient", () => ({ default: (p: any) => ((seen.browse = p), <div>browse client</div>) }));
+vi.mock("@/lib/media/browse", () => ({ browsePage: vi.fn(), myPlaces: vi.fn(async () => ({ m1: { tier: "LOVE", rank: 1 } })) }));
 
 import { pageMediaMember } from "@/lib/media/access";
 import { householdOwnership } from "@/lib/media/ownership";
@@ -35,6 +36,11 @@ import MediaWelcomePage from "@/app/(app)/media/welcome/page";
 import MediaTypeLayout from "@/app/(app)/media/[type]/layout";
 import MediaTypePage from "@/app/(app)/media/[type]/page";
 import MediaCatalogPage from "@/app/(app)/media/[type]/catalog/page";
+import MediaFavoritesPage from "@/app/(app)/media/[type]/favorites/page";
+import MediaCollectionPage from "@/app/(app)/media/[type]/collection/page";
+import MediaWishListPage from "@/app/(app)/media/[type]/wishlist/page";
+import MediaAllPage from "@/app/(app)/media/[type]/all/page";
+import { browsePage, myPlaces } from "@/lib/media/browse";
 import MediaBoardPage from "@/app/(app)/media/[type]/rank/page";
 import MediaSortPage from "@/app/(app)/media/[type]/rank/sort/page";
 import MediaComparePage from "@/app/(app)/media/[type]/rank/compare/page";
@@ -57,9 +63,9 @@ describe("Media pages", () => {
     await expect(MediaLayout({ children: null })).rejects.toThrow("REDIRECT:/account#media");
   });
 
-  it("/media opens the first category, and a category opens on its catalog", async () => {
+  it("/media opens the first category, and a category opens on My favorites", async () => {
     expect(() => MediaPage()).toThrow("REDIRECT:/media/movies");
-    await expect(MediaTypePage({ params: movies() })).rejects.toThrow("REDIRECT:/media/movies/catalog");
+    await expect(MediaTypePage({ params: movies() })).rejects.toThrow("REDIRECT:/media/movies/favorites");
   });
 
   it("the welcome says what Media does and starts ranking movies", () => {
@@ -79,31 +85,36 @@ describe("Media pages", () => {
 
   const row = { id: "m1", title: "Heat", year: 1995, posterPath: null, runtimeMin: null, genres: [], tmdbId: 949, imdbId: "tt0113277", catalogRank: 1, referenceScore: 88, rtCriticScore: 88, metascore: null, imdbRating: null };
 
-  it("the catalog shows one page of the category's catalog, filtered and sorted from the address, with the household's ownership", async () => {
-    vi.mocked(prisma.mediaItem.count).mockResolvedValueOnce(5).mockResolvedValueOnce(3000);
-    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([row] as any);
-    vi.mocked(householdOwnership).mockResolvedValueOnce(new Map([["m1", { ownedOn: ["DISC"] } as any]]));
-    render(await MediaCatalogPage({ params: movies(), searchParams: Promise.resolve({ q: "heat", sort: "score", page: "2" }) }));
-    const where = { type: "MOVIE", retiredAt: null, title: { contains: "heat", mode: "insensitive" } };
-    expect(vi.mocked(prisma.mediaItem.count).mock.calls.map((c) => c[0]!.where)).toEqual([where, { type: "MOVIE", retiredAt: null }]);
-    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]).toMatchObject({ where, skip: 48, take: 48 });
-    expect(seen.catalog).toMatchObject({ type: "MOVIE", slug: "movies", total: 5, catalogSize: 3000, items: [row] });
-    expect(seen.catalog.query).toMatchObject({ q: "heat", sort: "score", page: 2 });
+  it("each view shows one page of itself, searched, filtered and sorted from the address, with ownership and my places", async () => {
+    vi.mocked(browsePage).mockResolvedValue({ total: 5, items: [row] });
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(3000);
+    vi.mocked(householdOwnership).mockResolvedValue(new Map([["m1", { ownedOn: ["DISC"] } as any]]));
+    const searchParams = () => Promise.resolve({ q: "heat", sort: "score", page: "2" });
+    for (const [Page, view] of [
+      [MediaFavoritesPage, "favorites"],
+      [MediaCollectionPage, "collection"],
+      [MediaWishListPage, "wishlist"],
+      [MediaAllPage, "all"],
+    ] as const) {
+      render(await Page({ params: movies(), searchParams: searchParams() }));
+      const [def, v, query, who] = vi.mocked(browsePage).mock.lastCall!;
+      expect([def.type, v, who]).toEqual(["MOVIE", view, { userId: "u1", householdId: "h1" }]);
+      expect(query).toMatchObject({ q: "heat", sort: "score", page: 2 });
+      expect(seen.browse).toMatchObject({ type: "MOVIE", slug: "movies", view, edit: false, total: 5, catalogSize: 3000, items: [row], places: { m1: { tier: "LOVE", rank: 1 } } });
+      expect(seen.browse.ownership).toEqual({ m1: { ownedOn: ["DISC"] } });
+    }
+    expect(prisma.mediaItem.count).toHaveBeenCalledWith({ where: { type: "MOVIE", retiredAt: null } });
     expect(householdOwnership).toHaveBeenCalledWith("h1", ["m1"]);
-    expect(seen.catalog.ownership).toEqual({ m1: { ownedOn: ["DISC"] } });
-    await expect(MediaCatalogPage({ params: Promise.resolve({ type: "nope" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
+    expect(vi.mocked(myPlaces).mock.lastCall!.slice(0, 1).concat(vi.mocked(myPlaces).mock.lastCall!.slice(2))).toEqual(["u1", ["m1"]]);
+    await expect(MediaAllPage({ params: Promise.resolve({ type: "nope" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
   });
 
-  it("sorting by my rank pages through the person's ranking, filtered the same way", async () => {
-    vi.mocked(prisma.mediaRankingEntry.count).mockResolvedValue(70);
-    vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue([{ item: row }] as any);
+  it("Edit media → Catalog is the whole catalog, for editing", async () => {
+    vi.mocked(browsePage).mockResolvedValue({ total: 0, items: [] });
     vi.mocked(prisma.mediaItem.count).mockResolvedValue(3000);
-    render(await MediaCatalogPage({ params: movies(), searchParams: Promise.resolve({ sort: "mine", page: "2" }) }));
-    const where = { ranking: { userId: "u1", mediaType: "MOVIE" }, tier: { in: ["LOVE", "LIKE", "OKAY"] }, item: { type: "MOVIE", retiredAt: null } };
-    expect(prisma.mediaRankingEntry.count).toHaveBeenCalledWith({ where });
-    expect(vi.mocked(prisma.mediaRankingEntry.findMany).mock.calls[0][0]).toMatchObject({ where, orderBy: [{ position: "asc" }, { createdAt: "asc" }], skip: 48, take: 48 });
-    expect(prisma.mediaItem.findMany).not.toHaveBeenCalled();
-    expect(seen.catalog).toMatchObject({ total: 70, catalogSize: 3000, items: [row] });
+    render(await MediaCatalogPage({ params: movies(), searchParams: Promise.resolve({}) }));
+    expect(vi.mocked(browsePage).mock.lastCall![1]).toBe("all");
+    expect(seen.browse).toMatchObject({ view: "all", edit: true, items: [] });
   });
 
   it("Import/Export shows the household's recent imports", async () => {
