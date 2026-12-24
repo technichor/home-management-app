@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { prisma } from "@/lib/db";
-import { browsePage, myPlaces, viewWhere } from "@/lib/media/browse";
+import { browseAll, browsePage, myPlaces, viewWhere } from "@/lib/media/browse";
 import { parseCatalogQuery } from "@/lib/media/catalogQuery";
 import { MEDIA_CARD_SELECT } from "@/lib/media/items";
 import { mediaTypeDef } from "@/lib/media/types";
@@ -93,6 +93,25 @@ describe("browsePage", () => {
     vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue(items(96, 4).map((i) => ({ item: i })) as any);
     expect((await browsePage(movies, "favorites", q({ page: "3" }), who)).items).toHaveLength(4);
     expect(prisma.mediaItem.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("browseAll", () => {
+  it("gives every item of the view, whatever the page: the ranking, then the rest", async () => {
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(130);
+    vi.mocked(prisma.mediaRankingEntry.count).mockResolvedValue(70);
+    vi.mocked(prisma.mediaRankingEntry.findMany).mockResolvedValue(items(0, 70).map((i) => ({ item: i })) as any);
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue(items(70, 60) as any);
+    expect(await browseAll(movies, "all", q({ page: "3" }), who)).toHaveLength(130);
+    expect(vi.mocked(prisma.mediaRankingEntry.findMany).mock.calls[0][0]).toMatchObject({ skip: 0, take: undefined });
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]).toMatchObject({ skip: 0, take: undefined });
+  });
+
+  it("sorted another way, gives them all in that order", async () => {
+    vi.mocked(prisma.mediaItem.count).mockResolvedValue(2);
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue(items(0, 2) as any);
+    expect(await browseAll(movies, "collection", q({ sort: "score" }), who)).toHaveLength(2);
+    expect(vi.mocked(prisma.mediaItem.findMany).mock.calls[0][0]).toMatchObject({ skip: 0, take: undefined });
   });
 });
 

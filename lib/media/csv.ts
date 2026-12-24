@@ -45,6 +45,70 @@ export function rankingToCSV(rows: RankingRow[]): string {
 /** "domata-movies-ranking-2026-11-25.csv", or "domata-movies-top-100-…" for a Top N export. */
 export const rankingFileName = (stem: string, date: string, top?: number) => `${stem}-${top ? `top-${top}` : "ranking"}-${date}.csv`;
 
+/**
+ * Format 3, the library export (Domata → personal tool): what a view shows, with everything known about each item. It
+ * starts with format 1's columns, so a reader of format 1 reads it too; `rank`, `rating` and `comparisons` are blank for
+ * an item that isn't ranked, and `tier` is any answer given (blank if not sorted yet).
+ */
+export const LIBRARY_COLUMNS = [
+  ...RANKING_COLUMNS,
+  "wanted",
+  "on_wish_list",
+  "metascore",
+  "imdb_rating",
+  "imdb_votes",
+  "box_office_usd",
+  "original_language",
+  "popularity_rank",
+  "genres",
+  "runtime_min",
+] as const;
+
+export type LibraryRow = Omit<RankingRow, "rank"> & {
+  rank: number | null;
+  wanted: boolean;
+  onWishList: boolean;
+  metascore: number | null;
+  imdbRating: number | null;
+  imdbVotes: number | null;
+  boxOffice: number | null;
+  originalLanguage: string | null;
+  catalogRank: number | null;
+  genres: string[];
+  runtimeMin: number | null;
+};
+
+export function libraryToCSV(rows: LibraryRow[]): string {
+  const data = rows.map((r) => [
+    blank(r.rank),
+    blank(r.tmdbId),
+    blank(r.imdbId),
+    r.title,
+    blank(r.year),
+    r.tier === null || r.tier === "UNSORTED" ? "" : r.tier,
+    r.rating === null ? "" : r.rating.toFixed(1),
+    blank(r.comparisons),
+    r.owned ? "OWNED" : "NOT_OWNED",
+    r.owned ? r.owned.ownedOn.join(";") : "",
+    r.owned ? blank(r.owned.bestFormat) : "",
+    blank(r.rtCriticScore),
+    String(r.wanted),
+    String(r.onWishList),
+    blank(r.metascore),
+    r.imdbRating === null ? "" : r.imdbRating.toFixed(1),
+    blank(r.imdbVotes),
+    r.boxOffice ? String(Math.round(r.boxOffice)) : "",
+    blank(r.originalLanguage),
+    blank(r.catalogRank),
+    r.genres.join(";"),
+    blank(r.runtimeMin),
+  ]);
+  return Papa.unparse([[...LIBRARY_COLUMNS], ...data]);
+}
+
+/** "domata-movies-favorites-2026-12-23.csv" (the view's address name). */
+export const libraryFileName = (stem: string, view: string, date: string) => `${stem}-${view}-${date}.csv`;
+
 /** Format 2, household ownership (personal tool → Domata, and Domata's own export). */
 export const OWNERSHIP_COLUMNS = ["media_type", "tmdb_id", "imdb_id", "title", "year", "status", "owned_on", "best_format"] as const;
 

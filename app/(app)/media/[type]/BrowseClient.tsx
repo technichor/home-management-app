@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Drawer, Empty, Input, Pagination, Segmented, Select, Table } from "antd";
-import { AppstoreOutlined, CheckOutlined, FilterOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, CheckOutlined, DownloadOutlined, FilterOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import type { MediaFormat, MediaType } from "@prisma/client";
 import MediaPoster from "@/components/MediaPoster";
 import MediaDetailsDrawer from "@/components/MediaDetailsDrawer";
@@ -79,6 +79,9 @@ export default function BrowseClient({
     });
   const base = edit ? `/media/${slug}/catalog` : `/media/${slug}/${view}`;
   const go = (change: Partial<CatalogQuery>) => router.push(catalogHref(base, query, change));
+  // The export is the view as shown (search, filters, sort; every page, whichever is on screen).
+  const exportQuery = catalogHref("", query, { view: "grid" }).slice(1);
+  const exportHref = `/media/${slug}/export?view=${view}${exportQuery ? `&${exportQuery}` : ""}`;
   // Search looks through every item, whichever view it starts from.
   const search = (q: string) => (q && !edit && view !== "all" ? router.push(catalogHref(`/media/${slug}/all`, query, { q })) : go({ q }));
   const filterCount = PANE_FILTERS.filter((f) => query[f] !== null).length;
@@ -153,6 +156,9 @@ export default function BrowseClient({
             { value: "table", label: "Table", icon: <UnorderedListOutlined /> },
           ]}
         />
+        <Button icon={<DownloadOutlined />} href={exportHref} title={`Download these ${total.toLocaleString("en-US")} ${def.plural} as a CSV`}>
+          Export
+        </Button>
       </div>
 
       <div className="muted" style={{ fontSize: 13 }}>

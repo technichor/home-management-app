@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RANKING_COLUMNS, rankingFileName, rankingToCSV } from "@/lib/media/csv";
+import { LIBRARY_COLUMNS, libraryFileName, libraryToCSV, RANKING_COLUMNS, rankingFileName, rankingToCSV } from "@/lib/media/csv";
 
 describe("the ranking export (format 1)", () => {
   it("has the spec's columns, exactly and in order", () => {
@@ -114,5 +114,35 @@ describe("the ownership file (format 2)", () => {
     ]);
     expect(csv.split("\r\n")).toEqual([OWNERSHIP_COLUMNS.join(","), "MOVIE,949,tt0113277,Heat,1995,OWNED,DISC;APPLE_TV,BLURAY", "MOVIE,,tt1,X,,NOT_OWNED,,"]);
     expect(parseOwnershipCSV(csv, rules).rows).toHaveLength(2);
+  });
+});
+
+describe("libraryToCSV (format 3)", () => {
+  const row = {
+    rank: 1, tmdbId: 949, imdbId: "tt0113277", title: "Heat, the movie", year: 1995, tier: "LOVE" as const, rating: 1612.44, comparisons: 14,
+    owned: { ownedOn: ["DISC" as const, "MOVIES_ANYWHERE" as const], bestFormat: "BLURAY" as const }, rtCriticScore: 88,
+    wanted: true, onWishList: false, metascore: 76, imdbRating: 8.3, imdbVotes: 750000, boxOffice: 187436818.4, originalLanguage: "en",
+    catalogRank: 120, genres: ["Crime", "Drama"], runtimeMin: 170,
+  };
+  it("starts with format 1's columns, then everything else known", () => {
+    expect(LIBRARY_COLUMNS.slice(0, RANKING_COLUMNS.length)).toEqual([...RANKING_COLUMNS]);
+    expect(libraryToCSV([row]).split("\r\n")).toEqual([
+      LIBRARY_COLUMNS.join(","),
+      '1,949,tt0113277,"Heat, the movie",1995,LOVE,1612.4,14,OWNED,DISC;MOVIES_ANYWHERE,BLURAY,88,true,false,76,8.3,750000,187436818,en,120,Crime;Drama,170',
+    ]);
+  });
+  it("leaves blank what isn't known, ranked or owned, and gives any answer as the tier", () => {
+    const bare = {
+      ...row, rank: null, tmdbId: null, imdbId: null, year: null, tier: "NOT_FOR_ME" as const, rating: null, comparisons: null, owned: null, rtCriticScore: null,
+      wanted: false, onWishList: false, metascore: null, imdbRating: null, imdbVotes: null, boxOffice: 0, originalLanguage: null, catalogRank: null, genres: [], runtimeMin: null,
+    };
+    expect(libraryToCSV([bare, { ...bare, tier: "UNSORTED" as const }, { ...bare, tier: null, boxOffice: null }]).split("\r\n").slice(1)).toEqual([
+      ",,,\"Heat, the movie\",,NOT_FOR_ME,,,NOT_OWNED,,,,false,false,,,,,,,,",
+      ",,,\"Heat, the movie\",,,,,NOT_OWNED,,,,false,false,,,,,,,,",
+      ",,,\"Heat, the movie\",,,,,NOT_OWNED,,,,false,false,,,,,,,,",
+    ]);
+  });
+  it("names the file after the view", () => {
+    expect(libraryFileName("domata-movies", "wishlist", "2026-12-23")).toBe("domata-movies-wishlist-2026-12-23.csv");
   });
 });
