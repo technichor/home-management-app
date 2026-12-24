@@ -14,7 +14,7 @@ Domata exports your ranking; the personal tool uses it to decide what to watch p
 
 ## File formats
 
-Both files are UTF-8 CSV with a header row, commas and standard quoting (RFC 4180). Column names are fixed. Extra columns are ignored; a missing required column rejects the file with a clear message. Movies are matched by `tmdb_id`, then `imdb_id`. `title` and `year` are there for people reading the file and for the import preview, never for matching.
+All the files are UTF-8 CSV with a header row, commas and standard quoting (RFC 4180). Column names are fixed. Extra columns are ignored; a missing required column rejects the file with a clear message. Movies are matched by `tmdb_id`, then `imdb_id`. `title` and `year` are there for people reading the file and for the import preview, never for matching.
 
 **1. Ranking export (Domata → personal tool).** "Export my ranking" on Domata's Media → Movies → Rank page. One row per movie in the person's active ranking (Love it, Like it, It's fine), in rank order. File name: `domata-movies-ranking-YYYY-MM-DD.csv` (each media category exports its own file). Exporting a media list uses the same columns, with `rank` = position in that list.
 
@@ -32,6 +32,21 @@ Both files are UTF-8 CSV with a header row, commas and standard quoting (RFC 418
 | `owned_on` | DISC;MOVIES\_ANYWHERE | Where the household owns it, semicolon-separated (values below); blank when not owned |
 | `best_format` | BLURAY | UHD\_BLURAY / BLURAY / DVD / DIGITAL; blank when not owned |
 | `rt_critic_score` | 88 | Blank when unknown |
+
+**3. Library export (Domata → personal tool, 2026-12-23).** **Export** on any of the views (My favorites, My collection, My wish list, All movies, and Edit media → Catalog): every movie the view shows, all pages, with its search, filters and sort. My favorites unfiltered is every movie the person has ranked, owned or not, in rank order. File name: `domata-movies-<view>-YYYY-MM-DD.csv` (`favorites`, `collection`, `wishlist`, `all`). It starts with format 1's twelve columns, so anything reading format 1 reads it too, except that `rank`, `rating` and `comparisons` are blank for a movie that isn't ranked, and `tier` is any answer (LOVE / LIKE / OKAY / NOT\_FOR\_ME / NOT\_SEEN; blank if not sorted yet). Then:
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| `wanted` | true | The person marked Want it |
+| `on_wish_list` | false | Not owned, and wanted or loved or liked |
+| `metascore` | 76 | Blank when unknown |
+| `imdb_rating` | 8.3 |  |
+| `imdb_votes` | 750000 |  |
+| `box_office_usd` | 187436818 | Worldwide, as TMDB has it (not adjusted for inflation); blank when unknown |
+| `original_language` | en | ISO 639-1 |
+| `popularity_rank` | 120 | The catalog's rank (votes and box office) |
+| `genres` | Crime;Drama | Semicolon-separated |
+| `runtime_min` | 170 |  |
 
 **2. Ownership import (personal tool → Domata).** Written by the personal tool's `export-domata` command; imported on Domata's Media → Movies → Import/Export page. One row per movie the household owns, plus optional rows marking a movie not owned.
 
@@ -203,6 +218,7 @@ Ownership belongs to the household: every opted-in member sees and edits the sam
 | What | Where | Format | Rules |
 | --- | --- | --- | --- |
 | Export my ranking | Media → Movies → Rank | Overview format 1 | Active ranking only, in rank order |
+| Export a view | Export on My favorites, My collection, My wish list, All movies (and Edit media → Catalog) | Format 3 | Everything the view shows, with its search, filters and sort; all pages |
 | Export a media list | List menu | Overview format 1, `rank` = list position |  |
 | Export household ownership | Media → Movies → Import/Export | Overview format 2 | All OWNED rows of that type |
 | Import household ownership | Media → Movies → Import/Export | Overview format 2 | Preview first; only listed items change unless "treat missing as not owned" is ticked |
@@ -219,7 +235,7 @@ Media is one entry in Domata's top nav, at `/media`. Inside it, a category switc
 
 | Screen | Must-haves |
 | --- | --- |
-| My favorites, My collection, My wish list, All movies | Poster grid and table views; search; sort (my rank by default, most popular, best reviewed, title); a Filters pane (my tier, owned / not owned, where owned, best format, decade, critic score); my rank and an owned badge on each poster; open details |
+| My favorites, My collection, My wish list, All movies | Poster grid and table views; search; sort (my rank by default, most popular, best reviewed, title); Export (format 3, the view as shown); a Filters pane (my tier, owned / not owned, where owned, best format, decade, critic score); my rank and an owned badge on each poster; open details |
 | Edit media → Catalog | The whole catalog as above, with a compact ownership control and Add to list on every item |
 | Item details (drawer) | Poster, year, runtime, genres, language (if not English), critic scores, popularity (#rank, IMDb votes, box office), my tier (changeable) and rank, Want it with why it is or isn't on my wish list, household ownership with last change, lists it's in, TMDB and IMDb links |
 | Rank | My ranking (the board, with Fine-tune, Top N and export), Sort new (triage) |

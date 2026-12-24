@@ -40,11 +40,19 @@ export function viewWhere(def: MediaTypeDef, view: BrowseView, who: Who): Prisma
  * then the rest by catalog rank.
  */
 export async function browsePage(def: MediaTypeDef, view: BrowseView, query: CatalogQuery, who: Who): Promise<{ total: number; items: MediaCard[] }> {
+  return browseRange(def, view, query, who, (query.page - 1) * CATALOG_PAGE_SIZE, CATALOG_PAGE_SIZE);
+}
+
+/** Every item of a view, searched, filtered and sorted the same way (for an export; the page number is ignored). */
+export async function browseAll(def: MediaTypeDef, view: BrowseView, query: CatalogQuery, who: Who): Promise<MediaCard[]> {
+  return (await browseRange(def, view, query, who, 0, undefined)).items;
+}
+
+/** `take` undefined = everything from `skip` on. */
+async function browseRange(def: MediaTypeDef, view: BrowseView, query: CatalogQuery, who: Who, skip: number, take: number | undefined) {
   const filters = catalogWhere(def, query, who);
   const narrow = viewWhere(def, view, who);
   const where: Prisma.MediaItemWhereInput = narrow ? { AND: [filters, narrow] } : filters;
-  const skip = (query.page - 1) * CATALOG_PAGE_SIZE;
-  const take = CATALOG_PAGE_SIZE;
 
   if (query.sort !== "mine") {
     const [total, items] = await Promise.all([
@@ -69,9 +77,9 @@ export async function browsePage(def: MediaTypeDef, view: BrowseView, query: Cat
           })
         ).map((e) => e.item)
       : [];
-  const left = take - first.length;
+  const left = take === undefined ? undefined : take - first.length;
   const rest =
-    left > 0 && total > rankedCount
+    (left === undefined || left > 0) && total > rankedCount
       ? await prisma.mediaItem.findMany({
           where: { AND: [where, { rankingEntries: { none: ranked } }] },
           orderBy: catalogOrderBy("rank"),

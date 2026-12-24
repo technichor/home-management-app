@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { newOwner, seedCatalogMovies, seedRanking, test, turnOnMedia } from "./helpers";
 
@@ -65,4 +66,16 @@ test("the views: favorites in my order, the collection, the wish list, and chang
   await page.getByTitle("Owned", { exact: true }).click();
   await expect(page).toHaveURL(/owned=yes/);
   await expect(page.locator(".media-card-title")).toHaveText(["View Bravo"]);
+
+  // Export: My favorites is every movie I've ranked, owned or not, with my fields and the household's.
+  await page.goto("/media/movies/favorites");
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Export/ }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^domata-movies-favorites-\d{4}-\d{2}-\d{2}\.csv$/);
+  const rows = readFileSync(await file.path(), "utf8").split("\r\n");
+  expect(rows[0]).toMatch(/^rank,tmdb_id,imdb_id,title,year,tier,rating,comparisons,household_status,owned_on,best_format,rt_critic_score,wanted,on_wish_list,/);
+  expect(rows.slice(1).map((r) => r.split(",").slice(0, 11).join(","))).toEqual([
+    expect.stringMatching(/^1,900302,tt900302,View Bravo,2002,LOVE,[\d.]+,\d+,OWNED,APPLE_TV,DIGITAL$/),
+  ]);
 });

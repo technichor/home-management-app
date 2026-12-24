@@ -177,6 +177,14 @@ describe("BrowseClient", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
   });
 
+  it("exports the view as shown: its search, filters and sort, every page", () => {
+    const { unmount } = setup({ view: "favorites", query: q({ q: "heat", decade: "1990", sort: "title", view: "table", page: "3" }) });
+    expect(screen.getByRole("link", { name: /Export/ })).toHaveAttribute("href", "/media/movies/export?view=favorites&q=heat&decade=1990&sort=title");
+    unmount();
+    setup({ view: "collection" });
+    expect(screen.getByRole("link", { name: /Export/ })).toHaveAttribute("href", "/media/movies/export?view=collection");
+  });
+
   it("switches to a table on the same page", async () => {
     setup({ query: q({ page: "2" }), total: 100 });
     await userEvent.click(screen.getByText("Table"));
